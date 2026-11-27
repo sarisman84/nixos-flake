@@ -129,6 +129,21 @@ def prove(which, comprehensive):
         with vm('unarmed') as wait:
             wait('unarmed: '+str(system))
         assert_unchanged('os', 'data')
+        # A second disk carrying a clone of the boot partition's GUID makes
+        # the firmware identity ambiguous, even with a valid enrollment.
+        arm(system)
+        copy(WORK/'data', WORK/'data.clean')
+        esp = json.loads(cmd('sfdisk', '--json', WORK/'usb'))['partitiontable']['partitions'][0]
+        with (WORK/'data').open('ab') as out:
+            out.truncate(8 * 1024**2)
+        subprocess.run(['sfdisk', WORK/'data'], input=f"label: gpt\nsize=1MiB,uuid={esp['uuid']}\n",
+                       text=True, check=True, stdout=subprocess.DEVNULL)
+        copy(WORK/'data', WORK/'data.before')
+        with vm('ambiguous-medium') as wait:
+            wait('ambiguous installer boot partition')
+        assert_unchanged('os', 'data')
+        copy(WORK/'data.clean', WORK/'data')
+        copy(WORK/'data', WORK/'data.before')
         cases = [('wrong-machine', {}, {'machine': str(uuid.uuid4())}, 'machine identity mismatch'),
                  ('replaced', {}, {'serial': 'REPLACED'}, 'one whole disk'),
                  ('missing', {'serial': ''}, {}, 'missing disk serial'),

@@ -38,6 +38,9 @@ def topology():
     origin = loader.read_bytes()[4:].decode('utf-16-le').strip('\0').lower()
     require(origin == run('blkid', '-s', 'PARTUUID', '-o', 'value', part).lower(),
             'installer root does not belong to boot medium')
+    run('udevadm', 'settle')
+    require([d['name'] for d in devices() if d['partuuid'] == origin] == [esp.name],
+            'ambiguous installer boot partition')
     return disk.name, part
 
 

@@ -64,6 +64,11 @@ in
     name = "one-shot-${target.config.networking.hostName}";
     partitionTableType = "efi";
     rootFSUID = rootUuid;
+    # Upstream uses the same ESP GUID for every deterministic EFI disk image.
+    # Distinguish provisioning media from an existing NixOS image on the target.
+    postVM = ''
+      ${pkgs.gptfdisk}/bin/sgdisk --partition-guid=1:a0de9c23-53ef-4468-8b5a-e41cc81832eb "$diskImage"
+    '';
     copyChannel = false;
     additionalSpace = "128M";
     memSize = 3072;
