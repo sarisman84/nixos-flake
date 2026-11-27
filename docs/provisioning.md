@@ -1,9 +1,9 @@
 # Install a declared host from USB
 
-The operator needs an x86-64 UEFI target, writable USB media, its firmware set to try USB, the machine’s DMI product UUID and the target whole disk’s exact `lsblk` serial. A missing or duplicate match stops the install. The USB and its enrollment record are trusted physical media.
+The operator needs an x86-64 UEFI target whose firmware can boot the unsigned USB image, writable USB media, the machine’s DMI product UUID and the target whole disk’s exact `lsblk` serial. A missing or duplicate match stops the install. The USB and its enrollment record are trusted physical media.
 
 1. Select the host and one of its existing normal users. Provide **only the public SSH key**. The host’s `install-layout.nix` sets `espMiB` and `rootFormat` (`ext4` or `btrfs`, using the remaining disk space). Ordinary `nixos-rebuild` uses the existing mount configuration.
-2. From the repository root, build both outputs of the same provisioning expression. For example, with the public key in `OPERATOR_PUBLIC_KEY`:
+2. From the repository root, build both outputs of the same provisioning expression. For example, with the public key exported as `OPERATOR_PUBLIC_KEY`:
 
    ```bash
    provision='(builtins.getFlake (toString ./.)).lib.provisionHost {
@@ -26,5 +26,7 @@ The operator needs an x86-64 UEFI target, writable USB media, its firmware set t
 5. After interruption, inspect the USB system journal (`one-shot-install.service`) or serial console before retrying. Booting the stick again does not restart a spent attempt. To retry, repeat step 4 on the **same media** to create a fresh attempt ID. Reimaging or restoring a snapshot of armed media discards its local attempt history.
 
 ## Verify without hardware
+
+For `two-b`, the next ordinary deployment changes the hostname from `spyro-nv_plasma` to `two-b`. Run `bash provisioning/proof/host.sh` to verify its public flake configuration and directory/name validation. The migration preserves its existing mounts and SSH policy.
 
 Run `python3 provisioning/proof/run.py` from the repository root on x86-64 Linux with `/dev/kvm`, Nix, `sfdisk`, and OpenSSH. The proof builds its fixtures and tooling, creates a temporary operator identity, and boots disposable UEFI guests. It keeps logs and disks on failure and removes them on success. Use a temporary directory with space for two installer images and sparse target disks.
