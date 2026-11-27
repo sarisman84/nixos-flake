@@ -29,10 +29,11 @@ let
         path = [ pkgs.util-linux pkgs.systemd pkgs.nix pkgs.gptfdisk pkgs.parted pkgs.e2fsprogs pkgs.btrfs-progs pkgs.dosfstools pkgs.nixos-install-tools pkgs.efibootmgr ];
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = "${pkgs.python3}/bin/python3 ${pkgs.linkFarm "one-shot-runtime" [
-            { name = "attempt.py"; path = ./attempt.py; }
-            { name = "install.py"; path = ./install.py; }
-          ]}/attempt.py";
+          ExecStart = "${pkgs.python3}/bin/python3 ${pkgs.runCommand "one-shot-runtime" {} ''
+            mkdir $out
+            cp ${./attempt.py} $out/attempt.py
+            cp ${./install.py} $out/install.py
+          ''}/attempt.py";
           StandardOutput = "journal+console";
           StandardError = "journal+console";
         };

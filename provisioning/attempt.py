@@ -1,6 +1,7 @@
 """One-shot install authorization on the booted installer. No device discovery fallback."""
 import json
 import os
+import re
 import subprocess
 import sys
 import uuid
@@ -45,6 +46,27 @@ def devices():
                           'NAME,TYPE,SERIAL,SIZE,RO,LOG-SEC,PARTUUID,PKNAME'))['blockdevices']
 
 
+def handoff(disk, esp_uuid):
+    # BootNext is consumed by firmware. Never replace the operator's BootOrder.
+    esp = Path(f'{disk}-part1')
+    require(run('blkid', '-s', 'PARTUUID', '-o', 'value', esp).lower() == esp_uuid,
+            'completed target no longer has the installed ESP')
+    label = 'NixOS-' + esp_uuid
+    def entries():
+        return [m[1] for line in run('efibootmgr', '-v').splitlines()
+                if (m := re.match(r'Boot([0-9A-Fa-f]{4})\*?\s+' + label + r'\s', line))
+                and esp_uuid in line.lower() and 'bootx64.efi' in line.lower()]
+    found = entries()
+    if not found:
+        run('efibootmgr', '--create-only', '--disk', str(disk), '--part', '1',
+            '--label', label, '--loader', r'\EFI\BOOT\BOOTX64.EFI')
+        found = entries()
+    require(len(found) == 1, 'unable to identify target firmware entry')
+    run('efibootmgr', '--bootnext', found[0])
+    print('handoff: installed disk', flush=True)
+    run('systemctl', '--no-block', 'reboot')
+
+
 def main():
     medium, esp = topology()
     run('mount', '-t', 'vfat', '-o', 'ro,nosuid,nodev,noexec', esp, '/boot')
@@ -73,7 +95,11 @@ def main():
     state.mkdir(exist_ok=True, mode=0o700)
     sync_dir(state.parent)
     spent = state / nonce
+    complete = state / (nonce + '.complete')
     if spent.exists():
+        if complete.is_file():
+            handoff(disk, complete.read_text())
+            return
         print('spent: explicit rearming required', flush=True)
         return
     run('nix', '--extra-experimental-features', 'nix-command', '--offline', 'store',
@@ -87,6 +113,12 @@ def main():
     sync_dir(state)
     print('consumed: ' + nonce, flush=True)
     install(plan, payload, disk)
+    with complete.open('x') as out:
+        out.write(plan['esp'])
+        out.flush()
+        os.fsync(out.fileno())
+    sync_dir(state)
+    handoff(disk, plan['esp'])
 
 
 if __name__ == '__main__':
