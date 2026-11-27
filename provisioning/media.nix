@@ -1,0 +1,39 @@
+{ nixpkgs }:
+# The selected closure is a store reference of the installer, not something
+# the target downloads. Building this image never grants an install attempt.
+{ target, extraModules ? [] }:
+let
+  system = target.config.nixpkgs.hostPlatform.system;
+  pkgs = nixpkgs.legacyPackages.${system};
+  payload = target.config.system.build.toplevel;
+  rootUuid = "88329893-de1e-4d61-9859-9324a43720be";
+  installer = nixpkgs.lib.nixosSystem {
+    inherit system;
+    modules = extraModules ++ [ ({ modulesPath, ... }: {
+      imports = [ (modulesPath + "/profiles/minimal.nix") ];
+      networking.hostName = "provisioning-media";
+      networking.useDHCP = false;
+      boot.loader.systemd-boot.enable = true;
+      boot.loader.timeout = 0;
+      boot.loader.efi.canTouchEfiVariables = false;
+      boot.kernelParams = [ "console=tty0" "console=ttyS0,115200" ];
+      boot.initrd.availableKernelModules = [ "xhci_pci" "usb_storage" "uas" "sd_mod" "virtio_blk" "virtio_pci" "ahci" "nvme" ];
+      fileSystems."/" = { device = "/dev/disk/by-uuid/${rootUuid}"; fsType = "ext4"; };
+      # The service mounts the ESP of the actual boot device, never a generic ESP label.
+      fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; options = [ "noauto" ]; };
+      environment.etc."one-shot/system".source = payload;
+      environment.systemPackages = [ pkgs.nixos-install-tools pkgs.gptfdisk pkgs.dosfstools pkgs.e2fsprogs pkgs.btrfs-progs ];
+      system.stateVersion = "26.05";
+    }) ];
+  };
+in import (nixpkgs + "/nixos/lib/make-disk-image.nix") {
+  inherit pkgs;
+  inherit (nixpkgs) lib;
+  config = installer.config;
+  name = "one-shot-${target.config.networking.hostName}";
+  partitionTableType = "efi";
+  rootFSUID = rootUuid;
+  copyChannel = false;
+  additionalSpace = "128M";
+  memSize = 3072;
+}
