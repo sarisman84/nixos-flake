@@ -43,7 +43,7 @@ shared/modules/            # Shared NixOS modules applied to every host
 
 ## How it works
 
-- `shared/library/builder.nix` reads every entry in `hosts/*`. For each host it reads the host's `host.nix` (which declares `spyroFlake.hosts.<host>` with `{ system, users, desktopEnv, permittedInsecurePackages }`) and the `users/*` it lists.
+- `shared/library/builder.nix` reads each `host.nix` and the users in `host.users`. The host directory, `host.name`, flake output, and NixOS hostname must agree. See [offline provisioning](docs/provisioning.md) for installing a host from USB.
 - Each `users/<user>/user.nix` declares `spyroFlake.users.<user>` with `{ groups, home, pfp, system-modules }`.
 - The builder combines all of that into a `lib.nixosSystem` per host, with Home Manager wired in for each user.
 - Special args passed to modules: `pkgs` (nixos-unstable), `pkgsStable` (nixos-26.05), `sharedImports` (from `shared/modules/`), and `inputs`.
@@ -105,7 +105,7 @@ Format Nix files with `alejandra --format <file>`; check shell scripts with `she
 
 Automatic Nix store garbage collection is a cross-cutting system concern, so it's implemented as a **shared NixOS module** (`shared/modules/garbage-collection.nix`) that the builder applies to every host, toggled per host via the `nixGC` option in `host.nix`.
 
-The `nixGC` value is declared in each host's `host.nix` (alongside `system`, `desktopEnv`, etc.) and threaded into the NixOS build as a **specialArg** by `shared/library/builder.nix` — the same mechanism used for `sharedImports`, `inputs`, and `pkgsStable`. When `enable = true`, the module sets:
+The builder passes `host.utils.nixGC` into NixOS as the `nixGC` special argument. When `enable = true`, the module sets:
 
 - `nix.gc.automatic = true` (and `persistent = true`) — installs the `nix-gc` systemd service + timer.
 - `nix.gc.dates` — the timer's cron schedule.
@@ -118,9 +118,10 @@ To enable it on a host, add a `nixGC` block to its `host.nix`:
 # hosts/two-b/host.nix
 { ... }:
 {
-  spyroFlake.hosts.two-b = {
+  host = {
+    name = "two-b";
     # ...
-    nixGC = {
+    utils.nixGC = {
       enable = true;
       dates = "weekly";            # timer schedule (any systemd cron expression)
       deleteOlderThan = "300d";    # keep GC'd generations for ~10 months
@@ -138,7 +139,7 @@ Options (schema in `shared/library/project-types.nix`):
 | `deleteOlderThan` | str | `"300d"` | Value for `nix-collect-garbage --delete-older-than`. |
 
 > [!NOTE]
-> Because the option defaults to `enable = false`, GC is **opt-in per host** — new hosts don't get it until they opt in. The `nixGC` option lives in `project-types.nix`'s `spyroFlake.hosts.<host>` submodule.
+> GC is opt-in per host: `host.utils.nixGC.enable` defaults to `false`.
 >
 > The GC timer runs unattended, so `--delete-older-than` (not `--delete-older-than 300`) is the safe choice: it prunes only generations older than the window, leaving recent rollbacks available.
 
@@ -149,7 +150,8 @@ Options (schema in `shared/library/project-types.nix`):
    ```nix
    { ... }:
    {
-     spyroFlake.hosts.<name> = {
+     host = {
+       name = "<name>";
        system = "x86_64-linux";
        desktopEnv = "kde-plasma";
        users = [ "spyro" ];

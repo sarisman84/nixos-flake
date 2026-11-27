@@ -24,7 +24,7 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 flake.nix                  # flake inputs + outputs (nixosConfigurations, devShells)
 flake.lock
 hosts/<host>/              # NixOS host configs
-  two-b/                   #   host.nix (declares spyroFlake.hosts.two-b), configuration.nix, per-concern .nix
+  two-b/                   #   host.nix, configuration.nix, per-concern .nix
 users/<user>/              # Home Manager user configs
   spyro/
     user.nix               #   declares spyroFlake.users.spyro
@@ -35,7 +35,7 @@ shared/library/            # Shared library
   pkgs.nix                 #   mkPkgs: builds unstable + stable nixpkgs sets
   hosts.nix                #   getHosts, getDesktopEnv, mkSharedImports
   users.nix                #   getUsers, mkNixosUsers, mkHomeManagerUsers
-  project-types.nix        #   option schemas (spyroFlake.hosts, spyroFlake.users)
+  project-types.nix        #   option schemas (host, spyroFlake.users)
   utilities.nix            #   getDirectoryNames, getNixFileNames
 shared/modules/            # Shared NixOS modules (nvidia.nix, general.nix, garbage-collection.nix)
 AGENTS.md                  # this file
