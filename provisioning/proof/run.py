@@ -26,8 +26,9 @@ def build(attr):
             '{flake=f; publicKey=builtins.getEnv "PROOF_PUBLIC";}; in x.' + attr)
     cmd('nix', 'build', '--impure', '--out-link', WORK/attr, '--expr', expr)
     link = WORK/attr
-    # OVMF's fd output uses the suffixed Nix output link.
-    return (link if link.exists() else WORK/(attr+'-fd')).resolve(strict=True)
+    if not link.exists():  # Named outputs such as OVMF's fd and e2fsprogs' bin.
+        link, = WORK.glob(attr+'-*')
+    return link.resolve(strict=True)
 
 
 def copy(src, dest):
@@ -86,6 +87,19 @@ def assert_unchanged(*disks):
         cmd(qemu/'bin/qemu-img', 'compare', '-q', '-f', 'raw', '-F', 'raw', WORK/disk, WORK/(disk+'.before'))
 
 
+def damage_fixture(commands):
+    # Edit only a disposable image, with no host mounts, loop devices or sudo.
+    table = json.loads(cmd('sfdisk', '--json', WORK/'usb'))['partitiontable']
+    root = table['partitions'][1]
+    start, size = (root[k] * table['sectorsize'] for k in ('start', 'size'))
+    part = WORK/'fixture.ext4'
+    cmd('dd', f'if={WORK}/usb', f'of={part}', 'bs=4M', f'skip={start}B', f'count={size}B', 'conv=sparse', 'status=none')
+    for instruction in commands:
+        cmd(e2fs/'bin/debugfs', '-w', '-R', instruction, part)
+    cmd('dd', f'if={part}', f'of={WORK}/usb', 'bs=4M', f'seek={start}B', 'conv=notrunc', 'status=none')
+    part.unlink()
+
+
 def ssh(script):
     args = ['ssh', '-F', '/dev/null', '-i', WORK/'operator', '-p', str(port),
             '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=no',
@@ -126,10 +140,18 @@ def prove(which, comprehensive):
             with vm(tag, **opts) as wait:
                 wait(reason)
             assert_unchanged('os', 'data')
+        for tag, edits, reason in [
+            ('corrupt-payload', ['unlink '+str(system)+'/init'], 'refused or interrupted:'),
+            ('unwritable', ['mkdir /var/lib/one-shot', 'set_inode_field /var/lib/one-shot flags 0x80010'], 'Operation not permitted'),
+        ]:
+            copy(image, WORK/'usb')
+            arm(system)
+            damage_fixture(edits)
+            with vm(tag) as wait:
+                wait(reason)
+            assert_unchanged('os', 'data')
+        copy(image, WORK/'usb')
         arm(system)
-        with vm('unwritable', ro=True) as wait:
-            wait('ead-only file system')
-        assert_unchanged('os', 'data')
         with vm('interrupt') as wait:
             wait('target write: previous partition table removed')
         copy(WORK/'os', WORK/'os.before')
@@ -161,7 +183,7 @@ def prove(which, comprehensive):
 if __name__ == '__main__':
     cmd('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', WORK/'operator')
     os.environ['PROOF_PUBLIC'] = (WORK/'operator.pub').read_text().strip()
-    qemu, fw, mtools = (build(a) for a in ('qemu', 'firmware', 'mtools'))
+    qemu, fw, mtools, e2fs = (build(a) for a in ('qemu', 'firmware', 'mtools', 'e2fsprogs'))
     previous = build('previous')/'nixos.img'
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))

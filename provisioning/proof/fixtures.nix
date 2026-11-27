@@ -39,6 +39,7 @@ in {
     services.xserver.desktopManager.xfce.enable = true;
   } ];
   inherit (pkgs) mtools;
+  e2fsprogs = pkgs.e2fsprogs.bin;
   qemu = pkgs.qemu_kvm;
   firmware = pkgs.OVMF.fd;
 }
