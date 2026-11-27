@@ -17,7 +17,8 @@ let
       boot.loader.systemd-boot.enable = true;
       boot.loader.timeout = 0;
       boot.loader.efi.canTouchEfiVariables = false;
-      boot.kernelParams = [ "console=tty0" "console=ttyS0,115200" ];
+      boot.kernelParams = [ "console=tty0" "console=ttyS0,115200" "systemd.gpt_auto=0" "rd.systemd.gpt_auto=0" "noresume" ];
+      boot.swraid.enable = false;
       boot.initrd.availableKernelModules = [ "xhci_pci" "usb_storage" "uas" "sd_mod" "virtio_blk" "virtio_pci" "ahci" "nvme" ];
       fileSystems."/" = { device = "/dev/disk/by-uuid/${rootUuid}"; fsType = "ext4"; };
       # The service mounts the ESP of the actual boot device, never a generic ESP label.

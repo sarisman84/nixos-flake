@@ -46,6 +46,14 @@ def devices():
                           'NAME,TYPE,SERIAL,SIZE,RO,LOG-SEC,PARTUUID,PKNAME'))['blockdevices']
 
 
+def enrolled_disk(rows, serial, medium):
+    matches = [d for d in rows if d['type'] == 'disk' and d['serial'] == serial]
+    require(len(matches) == 1, 'expected exactly one whole disk with enrolled serial')
+    target, = matches
+    require(target['name'] != medium and not target['ro'], 'installer or read-only target')
+    return target
+
+
 def handoff(disk, esp_uuid):
     # BootNext is consumed by firmware. Never replace the operator's BootOrder.
     esp = Path(f'{disk}-part1')
@@ -83,10 +91,7 @@ def main():
             'machine identity mismatch')
     require(isinstance(r['serial'], str) and r['serial'].strip(), 'missing disk serial')
     run('udevadm', 'settle')
-    targets = [d for d in devices() if d['type'] == 'disk' and d['serial'] == r['serial']]
-    require(len(targets) == 1, 'expected exactly one whole disk with enrolled serial')
-    target, = targets
-    require(target['name'] != medium and not target['ro'], 'installer or read-only target')
+    target = enrolled_disk(devices(), r['serial'], medium)
     # Pin the kernel disk sequence, not a /dev/sdX name reusable after unplugging.
     sequence = Path('/sys/class/block', target['name'], 'diskseq').read_text().strip()
     disk = Path('/dev/disk/by-diskseq', sequence)
@@ -102,9 +107,16 @@ def main():
             return
         print('spent: explicit rearming required', flush=True)
         return
-    run('nix', '--extra-experimental-features', 'nix-command', '--offline', 'store',
+    run('nix', '--extra-experimental-features', 'nix-command', '--offline', '--quiet', 'store',
         'verify', '--recursive', '--no-trust', str(payload))
-    plan = preflight(payload, disk, target, devices())
+    # Checking a large workstation closure can take minutes. Repeat discovery at
+    # the commit point; a replaced drive must not inherit the previous match.
+    run('udevadm', 'settle')
+    rows = devices()
+    require(enrolled_disk(rows, r['serial'], medium) == target and
+            Path('/sys/class/block', target['name'], 'diskseq').read_text().strip() == sequence,
+            'target changed during payload verification')
+    plan = preflight(payload, target, rows)
     # Exclusive open fails for mounted or in-use disks. No write before fsync.
     os.close(os.open(disk, os.O_EXCL | os.O_RDWR))
     with spent.open('x') as out:

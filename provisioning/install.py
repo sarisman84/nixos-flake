@@ -9,7 +9,7 @@ def call(*args):
     subprocess.run(args, check=True)
 
 
-def preflight(payload, disk, target, devices):
+def preflight(payload, target, devices):
     plan = json.loads(Path('/etc/one-shot/layout.json').read_text())
     if any(d['partuuid'] in (plan['esp'], plan['root']) and d['pkname'] != target['name']
            for d in devices):

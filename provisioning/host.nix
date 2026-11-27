@@ -2,8 +2,10 @@
 let
   inherit (nixpkgs) lib;
   name = target.config.networking.hostName;
-  partUuid = role: let h = builtins.hashString "sha256" "one-shot:${name}:${role}"; s = i: n: builtins.substring i n h;
-    in "${s 0 8}-${s 8 4}-4${s 13 3}-8${s 17 3}-${s 20 12}";
+  partUuid = role: let
+    digest = builtins.hashString "sha256" "one-shot:${name}:${role}";
+    segment = offset: length: builtins.substring offset length digest;
+  in "${segment 0 8}-${segment 8 4}-4${segment 13 3}-8${segment 17 3}-${segment 20 12}";
   plan = layout // { esp = partUuid "esp"; root = partUuid "root"; };
   provisioned = target.extendModules { modules = [ ({ ... }: {
     fileSystems = lib.mkForce {
