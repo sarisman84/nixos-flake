@@ -24,7 +24,10 @@ def cmd(*args):
 def build(attr):
     expr = ('let f=builtins.getFlake (toString ./.); x=import ./provisioning/proof/fixtures.nix '
             '{flake=f; publicKey=builtins.getEnv "PROOF_PUBLIC";}; in x.' + attr)
-    return Path(cmd('nix', 'build', '--impure', '--out-link', WORK/attr, '--print-out-paths', '--expr', expr))
+    cmd('nix', 'build', '--impure', '--out-link', WORK/attr, '--expr', expr)
+    link = WORK/attr
+    # OVMF's fd output uses the suffixed Nix output link.
+    return (link if link.exists() else WORK/(attr+'-fd')).resolve(strict=True)
 
 
 def copy(src, dest):
