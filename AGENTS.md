@@ -44,7 +44,7 @@ AGENTS.md                  # this file
 ## How it evaluates
 
 - `builder.nix` reads `hosts/*` → for each host, reads its `users/*` → builds a `lib.nixosSystem` + home-manager config.
-- Each `hosts/<host>/host.nix` declares `spyroFlake.hosts.<host>` with `{ system, users, desktopEnv, permittedInsecurePackages, nixGC }` (schema in `project-types.nix`).
+- Each `hosts/<host>/host.nix` declares `host.{name,system,users,desktopEnv}` and `host.utils.{permittedInsecurePackages,nixGC}`. The directory, declared name, flake output and hostname must match.
 - Each `users/<user>/user.nix` declares `spyroFlake.users.<user>` with `{ groups, home, pfp, system-modules }`.
 - SpecialArgs passed to modules: `pkgs` (unstable), `pkgsStable` (26.05), `sharedImports` (from `shared/modules/`), `inputs`, and `nixGC` (the host's GC config; consumed by `shared/modules/garbage-collection.nix`).
 - Per-host flags from `host.nix` are **not** visible as NixOS `config.*` options — they're extracted via `evalModules` in `hosts.nix`. To use one inside a NixOS module, thread it through `specialArgs` in `builder.nix` (as `nixGC` is).
@@ -52,7 +52,7 @@ AGENTS.md                  # this file
 
 ## Conventions
 
-- Add a host → `hosts/<name>/` with `host.nix` (declare `spyroFlake.hosts.<name>`) + `configuration.nix` + any `.nix` modules; add the user's host to `host.nix`'s `users` list.
+- Add a host → `hosts/<name>/` with `host.nix` (declare `host.name = "<name>";`) + `configuration.nix` + any `.nix` modules; list the users under `host.users`.
 - Add a user module → drop a `.nix` file into `users/<user>/modules/`; it's auto-imported by `builder.nix` via `getNixFileNames`.
 - `pkgs` = nixos-unstable; `pkgsStable` = nixos-26.05.
 - Never commit `env/*.env` (gitignored; holds API keys).

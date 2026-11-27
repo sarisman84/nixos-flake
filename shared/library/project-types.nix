@@ -6,11 +6,12 @@ let
   inherit (lib) mkOption types;
 in
 {
-  options.spyroFlake.hosts = mkOption {
-    type = types.attrsOf (
+  options.host = mkOption {
+    type =
       types.submodule (
         { name, ... }: {
           options = {
+            name = mkOption { type = types.str; };
             system = mkOption {
               type = types.str;
               default = "x86_64-linux";
@@ -29,7 +30,7 @@ in
               description = "Desktop environment to use (e.g. kde-plasma, gnome, etc).";
             };
 
-            permittedInsecurePackages = mkOption {
+            utils.permittedInsecurePackages = mkOption {
               type = types.listOf types.str;
               default = [ ];
               description = "List of insecure packages to allow installation of.";
@@ -38,7 +39,7 @@ in
             # Per-host automatic Nix GC. Read by builder.nix and threaded into
             # shared/modules/garbage-collection.nix as the `nixGC` specialArg.
             # Defaults to disabled — each host must opt in.
-            nixGC = mkOption {
+            utils.nixGC = mkOption {
               type = types.submodule (
                 { ... }: {
                   options = {
@@ -67,8 +68,7 @@ in
             };
           };
         }
-      )
-    );
+      );
 
     default = { };
   };

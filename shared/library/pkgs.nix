@@ -7,7 +7,7 @@
   # Build nixpkgs sets (unstable + stable) for a given host.
   mkPkgs = host: let
     system = host.system;
-    permInsPkgs = host.permittedInsecurePackages;
+    permInsPkgs = host.utils.permittedInsecurePackages;
 
     pkgsConfig = {
       allowUnfree = true;
