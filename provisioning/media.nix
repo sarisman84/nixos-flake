@@ -3,7 +3,7 @@
 # the target downloads. Building this image never grants an install attempt.
 { target, extraModules ? [] }:
 let
-  system = target.config.nixpkgs.hostPlatform.system;
+  system = target.pkgs.stdenv.hostPlatform.system;
   pkgs = nixpkgs.legacyPackages.${system};
   payload = target.config.system.build.toplevel;
   rootUuid = "88329893-de1e-4d61-9859-9324a43720be";
@@ -12,6 +12,7 @@ let
     modules = extraModules ++ [ ({ modulesPath, ... }: {
       imports = [ (modulesPath + "/profiles/minimal.nix") ];
       networking.hostName = "provisioning-media";
+      nixpkgs.hostPlatform = system;
       networking.useDHCP = false;
       boot.loader.systemd-boot.enable = true;
       boot.loader.timeout = 0;
@@ -22,6 +23,17 @@ let
       # The service mounts the ESP of the actual boot device, never a generic ESP label.
       fileSystems."/boot" = { device = "/dev/disk/by-label/ESP"; fsType = "vfat"; options = [ "noauto" ]; };
       environment.etc."one-shot/system".source = payload;
+      systemd.services.one-shot-install = {
+        wantedBy = [ "multi-user.target" ];
+        after = [ "local-fs.target" "systemd-udev-settle.service" ];
+        path = [ pkgs.util-linux pkgs.systemd pkgs.nix ];
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${pkgs.python3}/bin/python3 ${./attempt.py}";
+          StandardOutput = "journal+console";
+          StandardError = "journal+console";
+        };
+      };
       environment.systemPackages = [ pkgs.nixos-install-tools pkgs.gptfdisk pkgs.dosfstools pkgs.e2fsprogs pkgs.btrfs-progs ];
       system.stateVersion = "26.05";
     }) ];
