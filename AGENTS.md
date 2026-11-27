@@ -105,6 +105,11 @@ sudo nixos-rebuild switch --flake ~/config/nixos-flake/#two-b --show-trace
 
 **Caveat:** `check`/`build` prove evaluation/build, not runtime correctness; a real deploy is the final test.
 
+### Offline provisioning
+
+- `lib.provisionHost { hostName, admin, publicKey }` returns `system` and `media`. Only fresh installations use `hosts/<name>/install-layout.nix`. See [operator workflow](docs/provisioning.md).
+- Run `python3 provisioning/proof/run.py` from the repository root for the offline KVM install proof. It uses disposable images and never opens a physical target disk.
+
 ### DevShell
 
 ```bash
