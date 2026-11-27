@@ -26,10 +26,13 @@ let
       systemd.services.one-shot-install = {
         wantedBy = [ "multi-user.target" ];
         after = [ "local-fs.target" "systemd-udev-settle.service" ];
-        path = [ pkgs.util-linux pkgs.systemd pkgs.nix ];
+        path = [ pkgs.util-linux pkgs.systemd pkgs.nix pkgs.gptfdisk pkgs.parted pkgs.e2fsprogs pkgs.btrfs-progs pkgs.dosfstools pkgs.nixos-install-tools pkgs.efibootmgr ];
         serviceConfig = {
           Type = "oneshot";
-          ExecStart = "${pkgs.python3}/bin/python3 ${./attempt.py}";
+          ExecStart = "${pkgs.python3}/bin/python3 ${pkgs.linkFarm "one-shot-runtime" [
+            { name = "attempt.py"; path = ./attempt.py; }
+            { name = "install.py"; path = ./install.py; }
+          ]}/attempt.py";
           StandardOutput = "journal+console";
           StandardError = "journal+console";
         };

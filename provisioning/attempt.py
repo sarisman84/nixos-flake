@@ -5,6 +5,7 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+from install import preflight, install
 
 
 def run(*args):
@@ -77,6 +78,7 @@ def main():
         return
     run('nix', '--extra-experimental-features', 'nix-command', '--offline', 'store',
         'verify', '--recursive', '--no-trust', str(payload))
+    plan = preflight(payload, disk, target, devices())
     # Exclusive open fails for mounted or in-use disks. No write before fsync.
     os.close(os.open(disk, os.O_EXCL | os.O_RDWR))
     with spent.open('x') as out:
@@ -84,6 +86,7 @@ def main():
         os.fsync(out.fileno())
     sync_dir(state)
     print('consumed: ' + nonce, flush=True)
+    install(plan, payload, disk)
 
 
 if __name__ == '__main__':

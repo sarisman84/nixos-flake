@@ -68,6 +68,11 @@
     desktopDir = ./desktop-env;
   in {
     lib.mkInstaller = import ./provisioning/media.nix { inherit nixpkgs; };
+    lib.provisionHost = { hostName, admin, publicKey }: import ./provisioning/host.nix {
+      inherit nixpkgs admin publicKey;
+      target = inputs.self.nixosConfigurations.${hostName};
+      layout = import (hostsDir + "/${hostName}/install-layout.nix");
+    };
     nixosConfigurations = builtins.listToAttrs (configBuilder.mkNixosConfig hostsDir usersDir desktopDir);
 
     devShells = lib.genAttrs ["x86_64-linux" "aarch64-linux"] (
