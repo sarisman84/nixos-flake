@@ -13,7 +13,7 @@ let
   # Pinned to a specific version + sha256 (this reverses the old bootstrap +
   # `unity self-update` model — see docs/adr/0003-unity-cli-replaces-hub.md).
   # To update: bump `version` and `sha256` (from
-  # https://public-cdn.cloud.unity3d.com/hub/prod/cli/latest-beta.json) and
+  # https://public-cdn.cloud.unity3d.com/hub/prod/cli/latest.json) and
   # rebuild.
   #
   # The package also carries the Editor support, so it is one cohesive unit:
@@ -29,8 +29,8 @@ let
   # and the nixpkgs system libs (which are not host-specific).
   # ---------------------------------------------------------------------------
 
-  version = "1.0.0-beta.14";
-  sha256 = "d9a2c1716ce723b970898f7f40adc09cceee04e84ce2f1f1638f07ac3e9898aa";
+  version = "1.1.0";
+  sha256 = "780c785eda7479eed2edb8d151c490bf33b540ebb08972965e8d48263bb68ab0";
 
   # The 64-bit system libs the Editor's binaries and .so files need, as
   # (symlink-name, store-path) pairs. All nixpkgs packages — resolved at build
