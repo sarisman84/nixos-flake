@@ -13,7 +13,7 @@ let
   # Pinned to a specific version + sha256 (this reverses the old bootstrap +
   # `unity self-update` model — see docs/adr/0003-unity-cli-replaces-hub.md).
   # To update: bump `version` and `sha256` (from
-  # https://public-cdn.cloud.unity3d.com/hub/prod/cli/latest-beta.json) and
+  # https://public-cdn.cloud.unity3d.com/hub/prod/cli/latest.json) and
   # rebuild.
   #
   # The package also carries the Editor support, so it is one cohesive unit:
@@ -29,8 +29,8 @@ let
   # and the nixpkgs system libs (which are not host-specific).
   # ---------------------------------------------------------------------------
 
-  version = "1.0.0-beta.14";
-  sha256 = "d9a2c1716ce723b970898f7f40adc09cceee04e84ce2f1f1638f07ac3e9898aa";
+  version = "1.1.0";
+  sha256 = "780c785eda7479eed2edb8d151c490bf33b540ebb08972965e8d48263bb68ab0";
 
   # The 64-bit system libs the Editor's binaries and .so files need, as
   # (symlink-name, store-path) pairs. All nixpkgs packages — resolved at build
@@ -180,6 +180,23 @@ let
     SYMLINK_DIR="__UNITY_EDITOR_LIBS__"
     GLIBC_LD="${pkgs.glibc}/lib/ld-linux-x86-64.so.2"
 
+    # `unity license` downloads a standalone client outside the Editor tree.
+    # Refresh it even on machines that have not installed an Editor yet.
+    client="''${XDG_CONFIG_HOME:-$HOME/.config}/unityhub/external-modules/licensingClient/Unity.Licensing.Client"
+    if [ -f "$client" ]; then
+      client_rpath='$ORIGIN':"$SYMLINK_DIR"
+      if [ "$("$PATCHELF" --print-interpreter "$client")" != "$GLIBC_LD" ] ||
+         [ "$("$PATCHELF" --print-rpath "$client")" != "$client_rpath" ]; then
+        # Replace atomically: a licensing daemon may still be using the file.
+        tmp=$(mktemp "$(dirname "$client")/.client.XXXXXX")
+        trap 'rm -f -- "$tmp"' EXIT
+        cp -p -- "$client" "$tmp"
+        "$PATCHELF" --set-interpreter "$GLIBC_LD" --set-rpath "$client_rpath" "$tmp"
+        mv -fT -- "$tmp" "$client"
+        trap - EXIT
+      fi
+    fi
+
     # Discover the Editor (newest version wins). The Editor is installed
     # in-place by the `unity` CLI, so its version is not known at build time.
     EDITOR_DIR=""
@@ -218,21 +235,27 @@ let
         |*.bytes|*.asset|*.prefab|*.mat|*.png|*.jpg|*.jpeg|*.ttf|*.otf|*.wav|*.mp3 \
         |*.ogg|*.lic|*.snk|*.config|*.manifest) continue ;;
       esac
-      interp="$(readelf -p .interp "$f" 2>/dev/null | grep -oE '/[^ ]+' | head -1 || true)"
-      [ -n "$interp" ] || continue
+      # Activation has a restricted PATH; use the packaged ELF reader.
+      interp="$("$PATCHELF" --print-interpreter "$f" 2>/dev/null)" || continue
       case "$interp" in
-        /nix/store/*glibc-*)
+        /nix/store/*/lib/ld-linux-x86-64.so.2)
           # Already patched; refresh the RPATH (original rpath + libs dir).
           # Some sub-binaries (7za, mono, node, ...) have an ELF layout that
           # trips patchelf's shiftFile assertion (exit 134); skip those rather
           # than aborting the whole pass (set -e would stop the script).
-          if ! "$PATCHELF" --set-rpath "$(rpath_for "$f")" "$f" 2>/dev/null; then
+          wanted="$(rpath_for "$f")"
+          if [ "$interp" = "$GLIBC_LD" ] && [ "$("$PATCHELF" --print-rpath "$f")" = "$wanted" ]; then
+            continue
+          fi
+          if ! "$PATCHELF" --set-interpreter "$GLIBC_LD" --set-rpath "$wanted" "$f" 2>/dev/null; then
             echo "unity-editor-patchelf: warning: patchelf failed on $f (skipped)" >&2
             failed=$((failed+1))
           else
             refreshed=$((refreshed+1))
           fi
           continue ;;
+        /lib64/ld-linux-x86-64.so.2) ;;
+        *) continue ;;
       esac
       # Not yet patched: back up the original (once), set interpreter + RPATH.
       [ -f "$f.orig" ] || cp -p "$f" "$f.orig"
@@ -247,7 +270,7 @@ let
       else
         patched=$((patched+1))
       fi
-    done < <(find "''${SEARCH_DIRS[@]}" -type f 2>/dev/null)
+    done < <(find "$EDITOR_DIR" -type f -perm /111)
 
     # Pass 2: .so files (RPATH only).
     while read -r f; do
