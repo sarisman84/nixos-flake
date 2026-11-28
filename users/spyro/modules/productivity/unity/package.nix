@@ -180,6 +180,23 @@ let
     SYMLINK_DIR="__UNITY_EDITOR_LIBS__"
     GLIBC_LD="${pkgs.glibc}/lib/ld-linux-x86-64.so.2"
 
+    # `unity license` downloads a standalone client outside the Editor tree.
+    # Refresh it even on machines that have not installed an Editor yet.
+    client="''${XDG_CONFIG_HOME:-$HOME/.config}/unityhub/external-modules/licensingClient/Unity.Licensing.Client"
+    if [ -f "$client" ]; then
+      client_rpath='$ORIGIN':"$SYMLINK_DIR"
+      if [ "$("$PATCHELF" --print-interpreter "$client")" != "$GLIBC_LD" ] ||
+         [ "$("$PATCHELF" --print-rpath "$client")" != "$client_rpath" ]; then
+        # Replace atomically: a licensing daemon may still be using the file.
+        tmp=$(mktemp "$(dirname "$client")/.client.XXXXXX")
+        trap 'rm -f -- "$tmp"' EXIT
+        cp -p -- "$client" "$tmp"
+        "$PATCHELF" --set-interpreter "$GLIBC_LD" --set-rpath "$client_rpath" "$tmp"
+        mv -fT -- "$tmp" "$client"
+        trap - EXIT
+      fi
+    fi
+
     # Discover the Editor (newest version wins). The Editor is installed
     # in-place by the `unity` CLI, so its version is not known at build time.
     EDITOR_DIR=""
