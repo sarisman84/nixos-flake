@@ -218,21 +218,27 @@ let
         |*.bytes|*.asset|*.prefab|*.mat|*.png|*.jpg|*.jpeg|*.ttf|*.otf|*.wav|*.mp3 \
         |*.ogg|*.lic|*.snk|*.config|*.manifest) continue ;;
       esac
-      interp="$(readelf -p .interp "$f" 2>/dev/null | grep -oE '/[^ ]+' | head -1 || true)"
-      [ -n "$interp" ] || continue
+      # Activation has a restricted PATH; use the packaged ELF reader.
+      interp="$("$PATCHELF" --print-interpreter "$f" 2>/dev/null)" || continue
       case "$interp" in
-        /nix/store/*glibc-*)
+        /nix/store/*/lib/ld-linux-x86-64.so.2)
           # Already patched; refresh the RPATH (original rpath + libs dir).
           # Some sub-binaries (7za, mono, node, ...) have an ELF layout that
           # trips patchelf's shiftFile assertion (exit 134); skip those rather
           # than aborting the whole pass (set -e would stop the script).
-          if ! "$PATCHELF" --set-rpath "$(rpath_for "$f")" "$f" 2>/dev/null; then
+          wanted="$(rpath_for "$f")"
+          if [ "$interp" = "$GLIBC_LD" ] && [ "$("$PATCHELF" --print-rpath "$f")" = "$wanted" ]; then
+            continue
+          fi
+          if ! "$PATCHELF" --set-interpreter "$GLIBC_LD" --set-rpath "$wanted" "$f" 2>/dev/null; then
             echo "unity-editor-patchelf: warning: patchelf failed on $f (skipped)" >&2
             failed=$((failed+1))
           else
             refreshed=$((refreshed+1))
           fi
           continue ;;
+        /lib64/ld-linux-x86-64.so.2) ;;
+        *) continue ;;
       esac
       # Not yet patched: back up the original (once), set interpreter + RPATH.
       [ -f "$f.orig" ] || cp -p "$f" "$f.orig"
@@ -247,7 +253,7 @@ let
       else
         patched=$((patched+1))
       fi
-    done < <(find "''${SEARCH_DIRS[@]}" -type f 2>/dev/null)
+    done < <(find "$EDITOR_DIR" -type f -perm /111)
 
     # Pass 2: .so files (RPATH only).
     while read -r f; do
