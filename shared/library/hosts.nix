@@ -18,14 +18,14 @@
   # Evaluate all host.nix files under hostsDir via evalModules.
   getHosts = hostsDir: projectTypes: let
     hostEntries = utilities.getDirectoryNames hostsDir;
-    hostModules =
-      map (entry: hostsDir + "/${entry}/host.nix") hostEntries;
-
-    evalHosts = lib.evalModules {
-      modules = [projectTypes] ++ hostModules;
-    };
+    entryFor = entry: let
+      host = (lib.evalModules {
+        modules = [projectTypes (hostsDir + "/${entry}/host.nix")];
+      }).config.host;
+    in if host.name == entry then lib.nameValuePair host.name host
+       else throw "Host directory '${entry}' disagrees with host.name '${host.name}'";
   in
-    evalHosts.config.spyroFlake.hosts;
+    builtins.listToAttrs (map entryFor hostEntries);
 
   # Resolve the desktop environment path for a host.
   getDesktopEnv = desktopEnvDir: host: "${desktopEnvDir}/${host.desktopEnv}/default.nix";

@@ -14,6 +14,7 @@
            pandoc
            p7zip
            rar
+           blender
         ];
     };
 }

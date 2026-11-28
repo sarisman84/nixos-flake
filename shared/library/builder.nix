@@ -64,7 +64,7 @@ in {
           # The host's GC config (from host.nix). Threaded as a specialArg
           # rather than a config option because host.nix flags aren't part of
           # the NixOS module set — consumed by gcModule.
-          nixGC = host.nixGC;
+          nixGC = host.utils.nixGC;
         };
 
         modules =
@@ -77,6 +77,7 @@ in {
           ++ userSystemModules
           ++ [
             {
+              networking.hostName = host.name;
               users.users = nixosUsers;
             }
 
