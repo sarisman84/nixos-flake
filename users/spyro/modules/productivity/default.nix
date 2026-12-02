@@ -11,6 +11,7 @@
     ./jetbrains
     ./teams.nix
     ./web.nix
+    ./penpot-mcp.nix
     ./neovim.nix
     ./openchamber
     ./unity
