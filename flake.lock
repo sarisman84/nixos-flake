@@ -428,11 +428,11 @@
         "upstream": "upstream"
       },
       "locked": {
-        "lastModified": 1795115716,
-        "narHash": "sha256-qq+F48MzwDAQMOM4548EyWiNSQawTRo8URXh7egeJxQ=",
+        "lastModified": 1796228633,
+        "narHash": "sha256-paGV7wPOiK5OoCnyb/E4rMbAB/YpRo6cUnSQVNvMoA4=",
         "owner": "sarisman84",
         "repo": "openchamber-nix",
-        "rev": "e803c29ff6992fc119b43e35a71b392eac4df387",
+        "rev": "44a47b4d1b1b8e5a3e0641f49b4cf8e44c54be17",
         "type": "github"
       },
       "original": {

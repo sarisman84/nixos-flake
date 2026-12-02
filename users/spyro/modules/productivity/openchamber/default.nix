@@ -24,8 +24,15 @@ in
 {
   # OpenChamber: web UI / server for OpenCode sessions. The package bundles
   # its own pinned OpenCode CLI (2.x; OpenChamber requires >= 2.0.20, newer
-  # than nixpkgs' 1.x line), so it is self-contained.
-  home.packages = [ openchamber ];
+  # than nixpkgs' 1.x line), so it is self-contained. The module installs the
+  # package, seeds user-writable settings, and adds a desktop shortcut for
+  # the web UI (the URL must match the service port below).
+  imports = [ flake-inputs.openchamber.homeManagerModules.default ];
+
+  programs.openchamber = {
+    enable = true;
+    desktop.url = "http://127.0.0.1:${toString port}";
+  };
 
   # Always-on (same pattern as the always-on llama-swap backend, ADR 0001):
   # a user service started at login, so it runs with the full user session
