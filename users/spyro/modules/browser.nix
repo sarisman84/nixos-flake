@@ -1,8 +1,8 @@
-{ pkgsStable, ... }:
+{ pkgs, pkgsStable, ... }:
 {
   programs = {
     chromium = {
-      package = pkgsStable.chromium;
+      package = pkgs.chromium;
       enable = true;
       extensions = [
         { id = "nngceckbapebfimnlniiiahkandclblb"; } # Bitwarden

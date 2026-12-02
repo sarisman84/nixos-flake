@@ -12,6 +12,7 @@
       ncdu
       dust
       proton-vpn
+      ffmpeg
     ];
   };
 }
