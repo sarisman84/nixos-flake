@@ -16,6 +16,7 @@ return function(paths)
       local path = vim.env.PATH
       require('nvchad.options')
       vim.env.PATH = path -- project tool resolution takes priority over Mason
+      vim.o.timeoutlen = 1000 -- NvChad's 400ms is too tight for two-key leader chords
       vim.g.base46_cache = vim.fn.stdpath('cache') .. '/base46/' .. vim.fs.basename(paths.base46) .. '/'
       if vim.fn.filereadable(vim.g.base46_cache .. 'defaults') == 0 then require('base46').compile() end
       for _, group in ipairs({'defaults','syntax','statusline','tbline','lsp','git','telescope','mason','devicons'}) do
