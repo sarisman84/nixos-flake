@@ -129,4 +129,9 @@ _Avoid_: skill, the plugin, unity integration
 
 ---
 
+## Editing projects
+
+**Project profile**
+A reusable description of how to recognize, edit, and work on one kind of project. A repository can contain several projects: editing a website nested inside a Unity game uses the website’s profile.
+
 Decisions are recorded in [`docs/adr/`](./docs/adr/) — including [ADR-0003](./docs/adr/0003-unity-cli-replaces-hub.md) for the Unity CLI.

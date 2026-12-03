@@ -122,6 +122,8 @@ Packages available: `nix`, `git`, `alejandra`, `shellcheck`, `jq`.
 
 ## Gotchas
 
+- Neovim project profiles live in `users/spyro/modules/productivity/neovim/profiles/`. To add a stack, copy a profile and use the headless check in [the editor guide](docs/neovim.md).
+
 - Configure models and native TTL in `~/.config/llama-swap/config.yaml`, then run `systemctl --user restart llama-swap`. The `llama-swap` launcher opens the local web UI.
 - `env/*.env` files are gitignored (API keys for figma/stitch). Never commit or read secrets into flake output.
 - `sudo` is actually `run0` with `enableSudoAlias` and `wheelNeedsPassword = true` — deploy commands prompt for a password and won't run unattended.
