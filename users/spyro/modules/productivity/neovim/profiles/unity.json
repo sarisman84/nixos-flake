@@ -1,0 +1,6 @@
+{
+  "markers": ["ProjectSettings/ProjectVersion.txt"], "filetypes": ["cs"],
+  "packages": ["omnisharp-roslyn", "unity-debug"],
+  "servers": [{"cmd": ["OmniSharp", "--languageserver", "--hostPID", "$pid"]}],
+  "tasks": "unity"
+}

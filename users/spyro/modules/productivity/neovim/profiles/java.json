@@ -1,0 +1,5 @@
+{
+  "markers": ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"],
+  "filetypes": ["java"], "packages": ["jdt-language-server", "jdk", "maven", "gradle"],
+  "servers": [{"cmd": ["jdtls", "-data", "$workspace"]}], "tasks": "java"
+}

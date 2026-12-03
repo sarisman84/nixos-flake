@@ -1,0 +1,6 @@
+{
+  "markers": ["flake.nix", ".git"], "standalone": true,
+  "filetypes": ["nix"], "packages": ["nil", "alejandra"],
+  "servers": [{"cmd": ["nil"]}], "formatter": ["alejandra", "-"],
+  "commands": {"Check flake": ["nix", "flake", "check"]}
+}

@@ -1,0 +1,7 @@
+{
+  "markers": ["CMakeLists.txt", "compile_commands.json", "Makefile"],
+  "filetypes": ["c", "cpp", "objc", "objcpp", "cmake", "make"],
+  "packages": ["clang-tools", "gcc", "gnumake", "cmake", "ninja", "gdb"],
+  "servers": [{"cmd": ["clangd"], "filetypes": ["c", "cpp", "objc", "objcpp"]}],
+  "tasks": "native"
+}
