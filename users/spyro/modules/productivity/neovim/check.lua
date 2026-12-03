@@ -26,6 +26,18 @@ write(root .. '/ProjectSettings/ProjectVersion.txt')
 write(root .. '/docs/package.json', '{"scripts":{"build":"node build.js","test":"node test.js"}}')
 write(root .. '/Assets/plugin/CMakeLists.txt')
 write(root .. '/mod/pom.xml')
+fn.mkdir(root .. '/.git')
+local function check_info(dir, expected)
+  vim.cmd.edit(fn.fnameescape(dir))
+  local notify, message = vim.notify, nil
+  vim.notify = function(value) message = value end
+  vim.cmd.ProjectInfo(); vim.notify = notify
+  assert(message == expected, tostring(message))
+end
+check_info(root, 'unity: ' .. root)
+check_info(root .. '/docs', 'web: ' .. root .. '/docs')
+assert(prompts == 0)
+fn.delete(root .. '/.git', 'd')
 local function open(file, ft, id, expected)
   write(root .. '/' .. file); vim.cmd.edit(fn.fnameescape(root .. '/' .. file))
   vim.bo.filetype = ft

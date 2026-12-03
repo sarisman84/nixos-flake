@@ -9,18 +9,22 @@ local function json(path)
   return ok and type(value) == 'table' and value or {}
 end
 
-function M.detect(buf)
+function M.detect(buf, include_directory)
   local file, ft = api.nvim_buf_get_name(buf), vim.bo[buf].filetype
-  if file == '' or vim.bo[buf].buftype ~= '' then return end
-  local dir = vim.fs.dirname(file)
+  local directory = ft == 'netrw' and vim.b[buf].netrw_curdir or nil
+  if not directory and fn.isdirectory(file) == 1 then directory = file end
+  if directory then
+    if not include_directory then return end
+  elseif file == '' or vim.bo[buf].buftype ~= '' then return end
+  local dir = directory or vim.fs.dirname(file)
   local fallback
   local parent = dir
   while parent do
     for _, p in ipairs(profiles) do
-      if vim.tbl_contains(p.filetypes, ft) then
-        if p.standalone then fallback = fallback or p end
+      if directory or vim.tbl_contains(p.filetypes, ft) then
+        if not directory and p.standalone then fallback = fallback or p end
         for _, marker in ipairs(p.markers) do
-          if uv.fs_stat(parent .. '/' .. marker) then return p, parent end
+          if (not directory or marker ~= '.git') and uv.fs_stat(parent .. '/' .. marker) then return p, parent end
         end
       end
     end
@@ -31,8 +35,8 @@ function M.detect(buf)
   if fallback then return fallback, dir end
 end
 
-local function context(buf)
-  local p, root = M.detect(buf)
+local function context(buf, include_directory)
+  local p, root = M.detect(buf, include_directory)
   if not p then return end
   local bin = p.link .. '/bin'
   local path = vim.env.PATH .. ':' .. bin
@@ -132,26 +136,26 @@ function M.setup(source, packages, ids)
     end
     vim.keymap.set('n', 'gd', vim.lsp.buf.definition, {buffer = e.buf})
   end})
-  local function command(name, action)
+  local function command(name, action, include_directory)
     api.nvim_create_user_command(name, function()
-      local c = context(api.nvim_get_current_buf())
+      local c = context(api.nvim_get_current_buf(), include_directory)
       if c then action(c) else vim.notify('No project profile for this file') end
     end, {})
   end
-  command('ProjectInfo', function(c) vim.notify(c.p.id .. ': ' .. c.root) end)
-  command('ProjectTools', function(c) install(c, true, function() attach(c.buf) end) end)
+  command('ProjectInfo', function(c) vim.notify(c.p.id .. ': ' .. c.root) end, true)
+  command('ProjectTools', function(c) install(c, true, function() attach(c.buf) end) end, true)
   command('ProjectFormat', format)
   api.nvim_create_user_command('ProjectTasks', function(opts)
     local function open(c) if c then require('project_editor.tasks').open(c, install) end end
     if not opts.bang then
-      local c = context(api.nvim_get_current_buf())
+      local c = context(api.nvim_get_current_buf(), true)
       if not c then return vim.notify('No project profile for this file') end
       return open(c)
     end
     local projects = {}
     for _, buf in ipairs(api.nvim_list_bufs()) do
       if api.nvim_buf_is_loaded(buf) then
-        local c = context(buf)
+        local c = context(buf, true)
         if c then projects[c.p.id .. ': ' .. c.root] = c end
       end
     end
