@@ -1,5 +1,5 @@
 {
   "markers": [".yamllint", ".git"], "standalone": true,
   "filetypes": ["yaml"], "packages": ["yaml-language-server", "prettier"],
-  "servers": [{"cmd": ["yaml-language-server", "--stdio"]}], "formatter": ["prettier", "--stdin-filepath", "$file"]
+  "servers": [{"config": "yamlls", "cmd": ["yaml-language-server", "--stdio"]}], "formatter": ["prettier", "--stdin-filepath", "$file"]
 }

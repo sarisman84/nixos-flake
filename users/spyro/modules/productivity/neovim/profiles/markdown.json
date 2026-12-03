@@ -1,5 +1,5 @@
 {
   "markers": [".marksman.toml", ".git"], "standalone": true,
   "filetypes": ["markdown"], "packages": ["marksman", "prettier"],
-  "servers": [{"cmd": ["marksman", "server"]}], "formatter": ["prettier", "--stdin-filepath", "$file"]
+  "servers": [{"config": "marksman", "cmd": ["marksman", "server"]}], "formatter": ["prettier", "--stdin-filepath", "$file"]
 }

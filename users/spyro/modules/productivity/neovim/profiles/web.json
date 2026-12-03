@@ -3,10 +3,10 @@
   "filetypes": ["javascript", "javascriptreact", "typescript", "typescriptreact", "css", "html"],
   "packages": ["typescript-language-server", "typescript", "tailwindcss-language-server", "vscode-langservers-extracted", "nodejs", "prettier", "pnpm", "yarn"],
   "servers": [
-    {"cmd": ["typescript-language-server", "--stdio"], "filetypes": ["javascript", "javascriptreact", "typescript", "typescriptreact"]},
-    {"cmd": ["tailwindcss-language-server", "--stdio"], "dependency": "tailwindcss"},
-    {"cmd": ["vscode-css-language-server", "--stdio"], "filetypes": ["css"]},
-    {"cmd": ["vscode-html-language-server", "--stdio"], "filetypes": ["html"]}
+    {"config": "ts_ls", "cmd": ["typescript-language-server", "--stdio"], "filetypes": ["javascript", "javascriptreact", "typescript", "typescriptreact"]},
+    {"config": "tailwindcss", "cmd": ["tailwindcss-language-server", "--stdio"], "dependency": "tailwindcss"},
+    {"config": "cssls", "cmd": ["vscode-css-language-server", "--stdio"], "filetypes": ["css"]},
+    {"config": "html", "cmd": ["vscode-html-language-server", "--stdio"], "filetypes": ["html"]}
   ],
   "formatter": ["prettier", "--stdin-filepath", "$file"], "tasks": "web"
 }

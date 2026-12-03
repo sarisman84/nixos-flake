@@ -39,7 +39,7 @@ local function context(buf, include_directory)
   local p, root = M.detect(buf, include_directory)
   if not p then return end
   local bin = p.link .. '/bin'
-  local path = vim.env.PATH .. ':' .. bin
+  local path = vim.env.PATH .. ':' .. bin .. ':' .. fn.stdpath('data') .. '/mason/bin'
   if p.tasks == 'web' then path = root .. '/node_modules/.bin:' .. path end
   local function which(exe)
     for dir in (path .. ':'):gmatch('([^:]+):?') do
@@ -94,8 +94,11 @@ local function attach(buf)
       local exe = c.which(cmd[1])
       if exe then
         local name = cmd[1]; cmd[1] = exe
-        vim.lsp.start({name = name, cmd = cmd, cmd_env = c.env, cmd_cwd = c.root,
-          root_dir = c.root, settings = s.settings or {}}, {bufnr = buf})
+        local defaults = s.config and vim.lsp.config[s.config] or {}
+        local config = vim.tbl_deep_extend('force', defaults or {}, {name = s.config or name,
+          cmd_env = c.env, cmd_cwd = c.root, root_dir = c.root, settings = s.settings or {}})
+        config.cmd = cmd -- never merge argv with upstream's launcher
+        vim.lsp.start(config, {bufnr = buf})
       else missing = true end
     end
   end

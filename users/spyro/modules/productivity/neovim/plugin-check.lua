@@ -1,0 +1,33 @@
+-- Run inside the configured Neovim with :luafile (see docs/neovim.md).
+local fn, api = vim.fn, vim.api
+local dir = fn.tempname()
+fn.mkdir(dir .. '/Assets', 'p'); fn.mkdir(dir .. '/ProjectSettings', 'p')
+fn.writefile({'6000.3.8f1'}, dir .. '/ProjectSettings/ProjectVersion.txt')
+local function edit(name, text)
+  fn.writefile({text}, dir .. '/' .. name)
+  vim.cmd.edit(fn.fnameescape(dir .. '/' .. name))
+end
+vim.ui.select = function(_, _, cb) cb('Skip') end
+edit('ProjectSettings/ProjectVersion.txt', '6000.3.8f1')
+vim.cmd.edit(fn.fnameescape(dir))
+assert(require('project_editor').detect(0, true).id == 'unity')
+local xml = {'<Project>', '<ItemGroup>', '<ProjectCapability Include="Unity" />', '</ItemGroup>', '</Project>'}
+fn.writefile(xml, dir .. '/Assembly-CSharp.csproj')
+edit('Assets/Player.cs', 'class Player {}')
+vim.cmd.Usync()
+assert(table.concat(fn.readfile(dir .. '/Assembly-CSharp.csproj')):find('Player.cs',1,true))
+fn.writefile(xml, dir .. '/Assembly-CSharp.csproj'); fn.writefile(xml, dir .. '/Editor.csproj')
+vim.cmd.Usync(); assert(vim.deep_equal(xml, fn.readfile(dir .. '/Assembly-CSharp.csproj')))
+edit('app.tsx', 'export const App = () => <main>Hello</main>')
+assert(vim.treesitter.get_parser():parse()[1])
+assert(require('lazy.core.config').plugins['emmet-vim']._.loaded)
+assert(require('lazy.core.config').plugins['nvim-ts-autotag']._.loaded)
+local web = api.nvim_get_current_buf()
+edit('native.cpp', 'int main() { return 0; }')
+assert(vim.treesitter.get_parser():parse()[1])
+assert(vim.tbl_contains(vim.t.bufs, web) and vim.o.tabline:find('tabufline'))
+assert(type(vim.lsp.config.ts_ls.on_attach) == 'function' and type(vim.lsp.config.clangd.on_attach) == 'function')
+assert(type(require('telescope.builtin').live_grep) == 'function' and fn.executable('rg') == 1)
+assert(require('lazy.core.config').plugins['gitsigns.nvim']._.loaded)
+assert(fn.exists(':Mason') == 2 and fn.exists(':Lazy') == 2)
+print('Unity sync, multi-assembly preservation, JSX/C++ parsers, buffer tabs and plugin wiring passed')
