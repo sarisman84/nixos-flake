@@ -1,12 +1,20 @@
 # Neovim project profiles
 
-Open a source file with `nvim`, or run `nvim .` and select a file. `:ProjectInfo` shows which profile and directory own the current file. A C++ file in a native plugin and a React file in a docs site can use different tools in the same editor session.
+Run `nvim .`, then `:ProjectInfo` to see the profile for the directory. When you open a source file, its nearest project takes over. A C++ plugin and a React docs site can use different tools in the same editor session.
 
 If an editing tool is missing, choose **Fetch tools** to build that profile in the background. **Skip** keeps basic editing available and suppresses the prompt for that profile version. `:ProjectTools` retries or provisions a profile explicitly. The first Java or Unity download can be large. No tool bundle is added to your login `PATH`.
 
 Profiles use project-local `node_modules/.bin`, then the environment that launched Neovim, then their cached Nix tools. For a repo that pins a JDK, compiler or Node version in a dev shell, start with `nix develop -c nvim .`. Install the project's own dependencies as usual. Profile bundles supply editor tools, not application dependencies.
 
 ## Daily commands
+
+- **File tree and shell:** `Space e` toggles the file tree. `Space t t` opens a shell in a lower split. Press `Ctrl-\`, then `Ctrl-N` to navigate out of terminal input, or type `exit` to end the shell.
+- **OpenCode:** `Space a i` opens an inline prompt for the current buffer, or for highlighted lines in Visual mode. `Space a c` toggles the general chat window. Both use CodeCompanion with the installed `opencode acp` command and your normal OpenCode login.
+
+- **Find files and text:** `Space f f` opens Telescope's file picker; `Space f g` searches file contents; `Space f b` selects an open buffer. NvChad displays open files as tabs. `Tab` / `Shift-Tab` switch files; `Space x` closes the current buffer.
+- **Git:** GitSigns marks changed lines in the gutter. `:Gitsigns preview_hunk` shows the diff under the cursor.
+- **Plugins and tools:** `:Lazy` shows which plugins have loaded. Plugin versions come from Nix. `:Mason` is available for optional tools; nothing is auto-installed by Mason. Profiles check its `bin` directory last. Use `:ProjectTools` for NixOS-compatible language server binaries.
+- **Web:** Emmet expands abbreviations in HTML/JSX/TSX (`Ctrl-Y ,` in insert mode); `nvim-ts-autotag` closes and renames paired tags. Tree-sitter parsers ship with the editor. With `ts_ls` attached, use `:LspTypescriptGoToSourceDefinition`. With `clangd` attached to C/C++, use `:LspClangdSwitchSourceHeader` or `:LspClangdShowSymbolInfo`.
 
 - `gd`: definition. `grr`: references. `K`: hover. `Ctrl-N` / `Ctrl-P`: select completion; `Ctrl-Y`: accept. `]d` / `[d`: diagnostics.
 - `:ProjectFormat`: format the current buffer. Review the change before saving.
@@ -23,6 +31,12 @@ Profiles use project-local `node_modules/.bin`, then the environment that launch
 
 Fetched bundles are GC-rooted links under `stdpath('data')/project-editor` (normally `~/.local/share/nvim/project-editor`). Remove an old link to let normal Nix garbage collection reclaim it. Project selections live under `stdpath('state')/project-editor`.
 
+## Open scripts from Unity
+
+In each Unity project where you want double-click integration, choose **Package Manager → Install package from disk** and select `~/.local/share/nvim-unity/package.json`. Home Manager supplies the pinned [nvim-unity](https://github.com/apyra/nvim-unity) package and `nvimunity` launcher. Choose **Neovim Code Editor** under **Preferences → External Tools** and **Konsole** under **Preferences → Neovim Settings**. Unity opens the first script in a terminal; later clicks target that editor through `~/.cache/nvimunity.sock`.
+
+`:Ustatus` checks the current project using [nvim-unity-sync](https://github.com/apyra/nvim-unity-sync); `:Usync` updates compile entries in a single-assembly project. For multi-assembly projects like Star Bridge Protocol, retain the Unity integration that generates your `.sln` and per-assembly `.csproj` files. Both sync paths leave those files alone. You can use Neovim for editing and debugging without changing the project's external editor.
+
 ## Add a stack
 
 Create a JSON file in `users/spyro/modules/productivity/neovim/profiles/`. Its filename is the profile ID. For example, copy `nix.json` to `rust.json` and replace its contents with:
@@ -37,6 +51,6 @@ Create a JSON file in `users/spyro/modules/productivity/neovim/profiles/`. Its f
 }
 ```
 
-Use Neovim filetype names and packages from the flake’s pinned `nixpkgs`. The nearest matching directory wins, up to the Git boundary. Set `standalone` only when editing outside a project makes sense. Commands are argument lists; they run only when selected. Without `formatter`, `:ProjectFormat` uses the language server.
+Use Neovim filetype names and packages from the flake’s pinned `nixpkgs`. Add `"config": "rust_analyzer"` to a server entry to inherit its `nvim-lspconfig` defaults and commands. The profile still owns the executable and root. The nearest matching directory wins, up to the Git boundary. Set `standalone` only when editing outside a project makes sense. Without `formatter`, `:ProjectFormat` uses the language server.
 
 From the flake root, run `nvim --headless -l users/spyro/modules/productivity/neovim/check.lua`. Track the new profile with Git before `nix flake check` so the flake sees it. Deploy with `config build two-b`, open a matching file, and confirm the root with `:ProjectInfo`.
