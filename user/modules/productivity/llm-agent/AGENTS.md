@@ -91,6 +91,6 @@ These instructions apply to all projects. They define how I (the agent) should w
 
 ## Unity
 
-- **CLI binary:** a store-pinned Nix package (`unity-cli`, defined in `users/spyro/modules/productivity/unity.nix`), on PATH like any other home package. It is deliberately **store-pinned** (this reverses the earlier bootstrap + `self-update` model — see `docs/adr/0003-unity-cli-replaces-hub.md`): to update it, bump `version` + `sha256` in `unity.nix` and redeploy. Do **not** run `unity self-update` — the store path is immutable, so it would fail.
+- **CLI binary:** a store-pinned Nix package (`unity-cli`, defined in `user/modules/productivity/unity/package.nix`), on PATH like any other home package. It is deliberately **store-pinned** (this reverses the earlier bootstrap + `self-update` model — see `docs/adr/0003-unity-cli-replaces-hub.md`): to update it, bump `version` + `sha256` in `unity/package.nix` and redeploy. Do **not** run `unity self-update` — the store path is immutable, so it would fail.
 - **Agent skills:** the full official Unity skills collection (`Unity-Technologies/skills`) is installed user-global in `~/.agents/skills/` (opencode reads it alongside `~/.config/opencode/skills/`). Refresh with `npx skills update -g`.
 - **Editor:** the existing install (`~/Unity/Hub/Editor/6000.3.8f1`) is managed by the CLI in place (`unity editors`); IDEs (VSCode, Rider) are unaffected.

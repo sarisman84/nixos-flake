@@ -6,12 +6,13 @@
 
 _config_hosts() {
     local flake_dir="${HOME}/config/nixos-flake"
-    if [ -d "$flake_dir/hosts" ]; then
+    if [ -f "$flake_dir/flake.nix" ]; then
         local -a hosts=()
-        local d
-        for d in "$flake_dir"/hosts/*/; do
-            hosts+=("$(basename "$d")")
-        done
+        local name
+        # Flake output names under nixosConfigurations, e.g. two-b
+        while IFS= read -r name; do
+            hosts+=("$name")
+        done < <(grep -oE 'nixosConfigurations\.[A-Za-z0-9_-]+' "$flake_dir/flake.nix" | cut -d. -f2 | sort -u)
         COMPREPLY=( "${hosts[@]}" )
     fi
 }

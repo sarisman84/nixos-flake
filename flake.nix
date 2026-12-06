@@ -77,13 +77,13 @@
       };
 
       modules = [
-        ./hosts/two-b/configuration.nix
+        ./host/configuration.nix
         # Same module order as the retired builder library used
         # (see docs/adr/0004): desktop environment, shared modules, then
         # the NixOS modules contributed by the spyro user.
         ./desktop-env/kde-plasma
         ./shared/modules/general.nix
-        ./users/spyro/system
+        ./user/system
 
         home-manager.nixosModules.home-manager
         {
@@ -94,7 +94,7 @@
             inherit inputs pkgsStable;
           };
           home-manager.users.spyro = {
-            imports = [./users/spyro/modules];
+            imports = [./user/modules];
             home = {
               username = "spyro";
               homeDirectory = "/home/spyro";

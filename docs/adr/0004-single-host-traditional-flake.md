@@ -8,3 +8,7 @@ The flake managed exactly one host (`two-b`), yet assembled its `nixosSystem` at
 - The builder's directory/name validation (`hosts/<dir>` must agree with `host.name`) disappeared with the scanner; `provisioning/proof/host.sh` lost its mismatch test and keeps only the public-boundary assertions.
 - Dead weight removed in the same pass: the unused `anime-launchers`, `noctalia`, and `nuhxboard` inputs, the unreferenced `niri` desktop environment, the commented-out nuhxboard module import, and the unused `pfp` user option.
 - Do not "simplify" `flake.nix` by folding the module list into `configuration.nix`'s imports: that reorders module evaluation and changes derivations (system-path manifest order, `etc`, systemd unit aggregation) even though the package set stays the same.
+
+## Update
+
+The provisioning machinery referenced above (`provisioning/`, `install-layout.nix`, `proof/host.sh`) was removed entirely afterwards in favor of `nixos-anywhere` for fresh installs; the host/user trees were flattened to root-level `host/` and `user/`. The toplevel derivation stayed byte-identical through both changes.
