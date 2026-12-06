@@ -72,16 +72,23 @@
   in {
     nixosConfigurations.two-b = configureHost {
       name = "two-b";
-      userConfig = getUserConfig ["spyro"];
+      # No per-host module overrides: spyro gets his full module trees here.
+      userConfig = getUserConfig ["spyro"] {};
     };
 
     # Headless lab machine, installed via nixos-anywhere (disko-managed —
-    # see machine/sp-nixos-lab/disk-config.nix). No user accounts yet:
-    # an empty names list wires no users and skips the Home Manager
-    # wiring; switch to getUserConfig ["spyro"] once accounts are needed.
+    # see machine/sp-nixos-lab/disk-config.nix). spyro gets the NixOS user
+    # declaration (SSH/admin access) but NOT the workstation module trees:
+    # the per-host overrides drop user/spyro/system and the Home Manager
+    # wiring for this host only.
     nixosConfigurations.sp-nixos-lab = configureHost {
       name = "sp-nixos-lab";
-      userConfig = getUserConfig [];
+      userConfig = getUserConfig ["spyro"] {
+        spyro = {
+          systemModules = false;
+          homeManager = false;
+        };
+      };
     };
 
     devShells = lib.genAttrs ["x86_64-linux" "aarch64-linux"] (
