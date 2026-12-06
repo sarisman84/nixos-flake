@@ -80,7 +80,7 @@ On a non-NixOS system with [Nix](https://nixos.org/download) (multi-user or sing
 nix develop github:sarisman84/nixos-flake
 ```
 
-The devShell provides `nix`, `git`, `alejandra` (formatter), and `shellcheck`.
+The devShell provides `nix`, `git`, `alejandra` (formatter), `shellcheck`, and `jq`.
 
 > [!NOTE]
 > The `nixosConfigurations` outputs are NixOS-specific and cannot be applied on a non-NixOS system. For pure Home Manager usage, use the [home-manager flake](https://github.com/nix-community/home-manager) pattern directly against `user/modules/`.
