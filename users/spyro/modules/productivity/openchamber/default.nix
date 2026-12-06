@@ -1,11 +1,11 @@
 {
-  flake-inputs,
+  inputs,
   pkgs,
   ...
 }:
 
 let
-  openchamber = flake-inputs.openchamber.packages.${pkgs.stdenv.hostPlatform.system}.openchamber;
+  openchamber = inputs.openchamber.packages.${pkgs.stdenv.hostPlatform.system}.openchamber;
 
   # 3000 (the upstream default) is held by Obsidian on this host.
   port = 3001;
@@ -27,7 +27,7 @@ in
   # than nixpkgs' 1.x line), so it is self-contained. The module installs the
   # package, seeds user-writable settings, and adds a desktop shortcut for
   # the web UI (the URL must match the service port below).
-  imports = [ flake-inputs.openchamber.homeManagerModules.default ];
+  imports = [ inputs.openchamber.homeManagerModules.default ];
 
   programs.openchamber = {
     enable = true;

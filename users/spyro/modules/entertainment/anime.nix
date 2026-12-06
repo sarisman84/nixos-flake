@@ -1,7 +1,7 @@
-{ pkgs,flake-inputs, ... }:
+{ pkgs,inputs, ... }:
 {
     imports = [
-       flake-inputs.nix-flatpak.homeManagerModules.nix-flatpak
+       inputs.nix-flatpak.homeManagerModules.nix-flatpak
     ];
 
     home = {

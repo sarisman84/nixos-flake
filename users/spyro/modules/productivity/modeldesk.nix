@@ -1,7 +1,7 @@
-{ flake-inputs, pkgs, ... }:
+{ inputs, pkgs, ... }:
 
 let
-  modeldesk = flake-inputs.modeldesk.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  modeldesk = inputs.modeldesk.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
   # 43120 is the upstream default dashboard port.
   port = 43120;
