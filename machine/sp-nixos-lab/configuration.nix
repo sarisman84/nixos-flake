@@ -3,7 +3,8 @@
   lib,
   pkgs,
   ...
-}: {
+}:
+{
   imports = [
     ./locale.nix
     ./networking.nix
@@ -37,7 +38,7 @@
   # apps are ever needed on this machine.)
   services.flatpak.enable = lib.mkForce false;
 
-  boot.kernelModules = ["ntsync"];
+  boot.kernelModules = [ "ntsync" ];
 
   networking.hostName = "sp-nixos-lab";
 
@@ -55,15 +56,19 @@
 
   # OpenSSH
   services.openssh.enable = true;
+  services.openssh.settings.PermitRootLogin = "yes";
   # TODO: this host has no user accounts yet and root is password-locked, so
   # after the first install the only way in is the physical console. Before
   # relying on remote access, either uncomment and fill in a root SSH key,
   # or wire in a user via getUserConfig in flake.nix.
-  # users.users.root.openssh.authorizedKeys.keys = [
-  #   "ssh-ed25519 AAAA... change-me"
-  # ];
+  users.users.root.initialPassword = "changeme";
+  users.users.root.openssh.authorizedKeys.keys = [
+    #   "ssh-ed25519 AAAA... change-me"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJiL1oaePV9jssKnTf/jKrFcQJ6c7KtnOxwgVpwocypZ spyro-nixos-homelab"
+  ];
 
-  environment.systemPackages = with pkgs;
+  environment.systemPackages =
+    with pkgs;
     map lib.lowPrio [
       # Important Stuff
       docker
