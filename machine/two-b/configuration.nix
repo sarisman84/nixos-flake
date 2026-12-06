@@ -6,33 +6,22 @@
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
     ./locale.nix
-    ../../shared/modules/nvidia.nix
     ./networking.nix
     ./bluetooth.nix
     ./audio.nix
     ./fancontrol.nix
   ];
 
-  # Desktop environment, shared system modules, and the NixOS modules
-  # contributed by the spyro user are wired in flake.nix, in the same module
+  # Desktop environment, shared system modules (general, nvidia), and the
+  # NixOS modules contributed by the spyro user are wired by mkHost from this
+  # directory's host.nix metadata (machine/two-b/host.nix), in the same module
   # order the retired builder library used (see docs/adr/0004).
 
   networking.hostName = "two-b";
 
-  users.users.spyro = {
-    isNormalUser = true;
-    home = "/home/spyro";
-    extraGroups = [
-      "wheel"
-      "networkmanager"
-      "docker"
-      # kwin_wayland does DRM atomic commits on /dev/dri/card* (root:video,
-      # mode 660) to configure the display. Without video-group membership the
-      # commit fails with "Permission denied" and the session lands on a black
-      # screen after login.
-      "video"
-    ];
-  };
+  # Users are declared through the config pipeline: per-user metadata
+  # (groups, home directory) lives in shared/configs/user-config.nix and is
+  # wired into the module list by mkHost.
 
   # Automatic Nix store garbage collection (inlined from the retired builder's
   # shared/modules/garbage-collection.nix; formerly the nixGC flag in host.nix).
