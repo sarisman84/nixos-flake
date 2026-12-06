@@ -14,6 +14,11 @@
   # fileSystems/boot/swapDevices from disko.devices; the initrd picks up the
   # storage kernel modules it needs (nvme, ahci, sd_mod, ...) from
   # boot.initrd.includeDefaultModules, which defaults to true.
+  #
+  # nixos-generate-config normally sets hostPlatform via hardware-
+  # configuration.nix; with no such file here, set it explicitly (same
+  # value mkHost passes as the nixosSystem `system` argument).
+  nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
 
   # Bootloader (UEFI). The 1G EF00 partition in disk-config.nix is the
   # EFI System Partition, mounted at /boot.
