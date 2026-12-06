@@ -1,13 +1,31 @@
 # User configuration shared across hosts — the derivation half of the user
 # pipeline. Curried like host-config.nix: the pipeline context
 # ({ inputs, lib, root }) is supplied at import time, then the result is
-# called with the `names` list:
+# called with the `names` list and an `overrides` attrset (pass `{}` for
+# none):
 #
 #   getUserConfig = import ./shared/configs/user-config.nix {
 #     inherit inputs lib root;
 #   };
 #   ...
-#   userConfig = getUserConfig ["spyro"];
+#   userConfig = getUserConfig ["spyro"] {};
+#
+#   # Per-host module overrides (e.g. a headless machine that should not
+#   # receive a user's workstation module trees):
+#   userConfig = getUserConfig ["spyro"] {
+#     spyro = {
+#       systemModules = false;
+#       homeManager = false;
+#     };
+#   };
+#
+# `overrides` is keyed by username; each entry is either a bool (applies to
+# both systemModules and homeManager — `spyro = false;` drops both) or an
+# attrset with `systemModules` / `homeManager` keys (partial entries are
+# fine). Host overrides take precedence over the user.nix metadata bools,
+# which in turn take precedence over directory auto-detection. The user
+# still gets their users.users.<name> declaration either way — only the
+# module trees are dropped.
 #
 # Each user/<name>/user.nix returns that user's metadata (a plain attrset),
 # and everything user-dependent is derived from it:
@@ -30,10 +48,12 @@
 #                   NixOS user's home and home.homeDirectory.
 #   systemModules — optional bool; overrides auto-detection of
 #                   user/<name>/system. Defaults to: true when that directory
-#                   exists.
+#                   exists. The host-level `overrides` argument (above) takes
+#                   precedence over this.
 #   homeManager   — optional bool; overrides auto-detection of
 #                   user/<name>/modules. Defaults to: true when that directory
-#                   exists.
+#                   exists. The host-level `overrides` argument (above) takes
+#                   precedence over this.
 #
 # A user does NOT need a system-module tree or Home Manager config: both are
 # optional. With neither directory present the user still gets their NixOS
@@ -50,8 +70,9 @@
 }:
 # names: list of usernames (e.g. ["spyro"]); each must have a user/<name>/
 # directory with at least user.nix. The modules/ and system/ trees are
-# optional — see the field docs above.
-names: let
+# optional — see the field docs above. overrides: per-host module overrides
+# keyed by username (see the header); pass {} for none.
+names: overrides: let
   # Per-user metadata: user/<name>/user.nix is a function of the pipeline
   # context returning a plain attrset (fields documented at the top).
   users = lib.listToAttrs (
@@ -71,13 +92,39 @@ names: let
     then "/home/${name}"
     else configured;
 
-  # Both per-user module trees are optional. Auto-detection: the directory
-  # must exist (user/<name>/system, user/<name>/modules). The user.nix
-  # metadata fields `systemModules` / `homeManager` (bools) override the
-  # auto-detection — e.g. homeManager = false keeps the modules/ directory
-  # but drops the user from home-manager.users.
-  hasSystemModules = name: users.${name}.systemModules or builtins.pathExists (root + /user/${name}/system);
-  hasHomeManager = name: users.${name}.homeManager or builtins.pathExists (root + /user/${name}/modules);
+  # Both per-user module trees are optional. Resolution order per field:
+  # the host-level `overrides` argument wins, then the user.nix metadata
+  # bools (systemModules / homeManager), then auto-detection (the directory
+  # user/<name>/system resp. user/<name>/modules must exist). Host overrides
+  # let a flake.nix call site drop a user's module trees for a specific host
+  # — e.g. a headless machine that gets the user declaration but none of
+  # the workstation config.
+  overrideFor = name: let
+    entry = overrides.${name} or null;
+  in
+    # Bool shorthand: applies to both fields; an attrset may set either or
+    # both. Unknown usernames in overrides are inert (only `names` are wired).
+    if entry == null
+    then {}
+    else if builtins.isBool entry
+    then {
+      systemModules = entry;
+      homeManager = entry;
+    }
+    else entry;
+
+  resolveUserFlag = name: field: default: let
+    fromHost = (overrideFor name).${field} or null;
+    fromMeta = users.${name}.${field} or null;
+  in
+    if fromHost != null
+    then fromHost
+    else if fromMeta != null
+    then fromMeta
+    else default;
+
+  hasSystemModules = name: resolveUserFlag name "systemModules" (builtins.pathExists (root + /user/${name}/system));
+  hasHomeManager = name: resolveUserFlag name "homeManager" (builtins.pathExists (root + /user/${name}/modules));
 
   # NixOS modules each user contributes: user/<name>/system (when present).
   systemModules = map (name: root + /user/${name}/system) (lib.filter hasSystemModules names);
