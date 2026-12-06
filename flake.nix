@@ -77,7 +77,7 @@
       };
 
       modules = [
-        ./host/configuration.nix
+        ./machine/two-b/configuration.nix
         # Same module order as the retired builder library used
         # (see docs/adr/0004): desktop environment, shared modules, then
         # the NixOS modules contributed by the spyro user.
