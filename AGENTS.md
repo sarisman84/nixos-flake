@@ -25,11 +25,18 @@ flake.nix                  # flake inputs + outputs; nixosConfigurations via mkH
 flake.lock
 machine/                   # one directory per host
   two-b/
+    host.nix               #   host metadata (system, environment, sharedModules, diskoConfig, ...)
     configuration.nix      #   entry module: users.users, nix.gc, bootloader, security, per-concern imports
     hardware-configuration.nix, locale.nix, networking.nix, bluetooth.nix, audio.nix, fancontrol.nix
+  sp-nixos-lab/
+    host.nix               #   disko-managed install target (diskoConfig = "disk-config.nix")
+    configuration.nix, locale.nix, networking.nix
+    disk-config.nix        #   disko layout: nvme0n1 = 1G ESP (/boot) + ext4 root; sda = ext4 /mnt/delta
 user/
-  modules/                 # Home Manager modules, imported via the default.nix chain
-  system/                  # NixOS modules the user contributes (imported via mkHost)
+  spyro/
+    user.nix               # per-user metadata attrset (groups, isNormalUser, isAdmin, homeDirectory)
+    modules/               # Home Manager modules (optional), imported via the default.nix chain
+    system/                # NixOS modules the user contributes (optional; imported via mkHost)
 desktop-env/kde-plasma/    # Desktop environment module
 shared/
   modules/                 # Shared NixOS modules (nvidia.nix, general.nix)
@@ -40,19 +47,22 @@ AGENTS.md                  # this file
 
 ## How it works
 
-- `flake.nix` imports the `mkHost` assembler from `shared/configs/host-config.nix` and declares each host with one call: `nixosConfigurations.two-b = mkHost { name = "two-b"; }`. mkHost assembles the module list — `machine/<name>/configuration.nix`, `desktop-env/kde-plasma`, `shared/modules/general.nix`, `user/system`, extra modules, then the Home Manager wiring. **Keep this order** — module order affects list-option merge order and therefore derivations (see `docs/adr/0004`).
-- `machine/<name>/configuration.nix` holds the host-level settings: `networking.hostName`, `users.users.spyro` (groups incl. `video`), `nix.gc.*` + `auto-optimise-store`, bootloader, run0/sudo, stateVersion.
-- Adding a host: create `machine/<name>/` (configuration.nix + siblings) and add one `mkHost { name = "<name>"; }` entry to `nixosConfigurations`. Per-host overrides are mkHost args: `system`, `hostEnv` (a `desktop-env/` directory name), `sharedSystemModules` (names resolving to `shared/modules/<name>.nix`), `extraModules`, `extraSpecialArgs` — spec documented at the top of `shared/configs/host-config.nix`. User wiring (NixOS system modules + Home Manager users) is centralized in `shared/configs/user-config.nix`.
-- Home Manager wiring lives in mkHost: `home-manager.users` comes from `shared/configs/user-config.nix` (`users` attrset; default: spyro importing `user/modules/`, `stateVersion = "25.11"`), with `useGlobalPkgs`/`useUserPackages`/`backupFileExtension = "backup"`.
-- `pkgs` (nixos-unstable) and `pkgsStable` (nixos-26.05) are imported per-system inside mkHost with the shared config from `shared/configs/pkgs-config.nix` (`allowUnfree`, `cudaSupport`, `permittedInsecurePackages`, gtk2 warn handler).
+- `flake.nix` imports the `mkHost` assembler from `shared/configs/host-config.nix` and declares each host with one call: `nixosConfigurations.two-b = mkHost { name = "two-b"; userConfig = ...; }`. mkHost reads `machine/<name>/host.nix` (metadata: `system`, `environment`, `sharedModules`, `diskoConfig`, `permittedInsecurePackages`) and assembles the module list — `machine/<name>/configuration.nix`, disko (if configured), `desktop-env/<environment>`, `shared/modules/<name>.nix`, `user/<name>/system`, extra modules, then the Home Manager wiring. **Keep this order** — module order affects list-option merge order and therefore derivations (see `docs/adr/0004`).
+- `machine/<name>/configuration.nix` holds the host-level settings: `networking.hostName`, `nix.gc.*` + `auto-optimise-store`, bootloader, run0/sudo, stateVersion. NixOS user declarations (`users.users.<name>`) come from the user pipeline instead — see below.
+- Adding a host: create `machine/<name>/` (host.nix + configuration.nix + siblings) and add one `mkHost { name = "<name>"; userConfig = ...; }` entry to `nixosConfigurations` (`name` and `userConfig` are required; `extraModules`, `extraSpecialArgs` have defaults — spec at the top of `shared/configs/host-config.nix`).
+- Disk provisioning (nixos-anywhere + disko): a host opts in via `diskoConfig` in `host.nix` — `true` resolves to `machine/<name>/disko.nix`, a string resolves relative to the machine directory, a path is used as-is. mkHost then adds disko's NixOS module + the config, so `nixos-anywhere --flake .#<name> --target-host root@<ip>` partitions the target disk automatically (it builds `config.system.build.diskoScript`). Hosts using disko must NOT import `hardware-configuration.nix` — disko derives `fileSystems`/`boot`/`swapDevices` from `disko.devices`. `two-b` was installed before disko and keeps `hardware-configuration.nix`.
+- User wiring is a pipeline built in `flake.nix`: it passes a `names` list to `shared/configs/user-config.nix`, which imports each `user/<name>/user.nix` metadata file (a plain attrset: `groups`, `isNormalUser`, `isAdmin` — grants `wheel`, the admin group — optional `homeDirectory`, `systemModules`/`homeManager` bool overrides) and derives `nixosUsers` (`users.users.<name>`: `isNormalUser`, `home`, `extraGroups`; `homeDirectory` defaults to `/home/<name>`), `systemModules` (`user/<name>/system`), and `homeManagerUsers` from it. The result is passed to mkHost as `userConfig`.
+- Home Manager and system modules are **optional per user**: `user/<name>/system` and `user/<name>/modules` only need to exist for the user to contribute them (auto-detected; overridable via the `systemModules`/`homeManager` metadata bools). A user with neither directory still gets their `users.users.<name>` declaration. mkHost wires the Home Manager module at all only when at least one user contributes HM config; otherwise `home-manager.users` is skipped entirely. HM wiring itself: `home-manager.users` gets `homeManagerUsers` (each user maps to `user/<name>/modules/`, `stateVersion = "25.11"`), with `useGlobalPkgs`/`useUserPackages`/`backupFileExtension = "backup"`.
+- `pkgs` (nixos-unstable) and `pkgsStable` (nixos-26.05) are imported per-system inside mkHost with the shared config from `shared/configs/pkgs-config.nix` (`allowUnfree`, `cudaSupport`, gtk2 warn handler) merged with the host's `permittedInsecurePackages` from `machine/<name>/host.nix`.
 - SpecialArgs on both sides: `inputs` and `pkgsStable` (plus any `extraSpecialArgs`). Home Manager modules reference flake inputs as `inputs` (formerly `flake-inputs`).
 
 ## Conventions
 
-- Add a user module → drop a `.nix` file into `user/modules/` **and** reference it in the enclosing `default.nix`'s `imports` (unreferenced files are silently ignored).
-- Add a system module → same under `user/system/modules/`; the tree is imported wholesale via mkHost's `userSystemModules`.
+- Add a user module → drop a `.nix` file into `user/spyro/modules/` **and** reference it in the enclosing `default.nix`'s `imports` (unreferenced files are silently ignored).
+- Add a system module → same under `user/spyro/system/modules/`; the tree is imported wholesale via user-config.nix's `systemModules`.
+- Add a user → create `user/<name>/` with `user.nix` (metadata attrset: `groups`, `isNormalUser`, optional `isAdmin`/`homeDirectory`), then add the name to `names` in `flake.nix`. `modules/` (Home Manager) and `system/` (NixOS modules) are **optional** — include only what the user needs; a user with neither still gets their `users.users.<name>` declaration.
 - Add a host-level setting → `machine/<name>/configuration.nix` or a new per-concern `.nix` there.
-- Add a host → `machine/<name>/` directory + one `mkHost { name = "<name>"; }` entry in `flake.nix`.
+- Add a host → `machine/<name>/` directory (host.nix + configuration.nix + siblings) + one `mkHost` entry in `flake.nix` (required: `name`, `userConfig`). For nixos-anywhere installs, set `diskoConfig` in host.nix and add `disko.nix`; don't import `hardware-configuration.nix` there.
 - `pkgs` = nixos-unstable; `pkgsStable` = nixos-26.05.
 - Never commit `env/*.env` (gitignored; holds API keys).
 
@@ -77,7 +87,7 @@ AGENTS.md                  # this file
 
 ### Deploy / config (bash functions — interactive shell only)
 
-These are defined in `user/modules/productivity/bash/commands.sh` (loaded via `programs.bash.initExtra`). They only work in an interactive bash shell:
+These are defined in `user/spyro/modules/productivity/bash/commands.sh` (loaded via `programs.bash.initExtra`). They only work in an interactive bash shell:
 
 | Command | What it does |
 |---|---|
@@ -106,15 +116,31 @@ sudo nixos-rebuild switch --flake ~/config/nixos-flake/#two-b --show-trace
 
 ### Fresh installs
 
-Fresh installations use [nixos-anywhere](https://github.com/nix-community/nixos-anywhere) against the flake's `two-b` output (the former offline USB installer was removed).
+Fresh installations use [nixos-anywhere](https://github.com/nix-community/nixos-anywhere) against this flake (the former offline USB installer was removed). Both `nixos-anywhere` and `disko` are in the devShell:
+
+```bash
+# Remote install over SSH (target must be reachable + kexec-capable).
+# If the host has diskoConfig set in machine/<name>/host.nix, nixos-anywhere
+# partitions the disk via disko automatically — no extra flags needed.
+nix develop -c nixos-anywhere --flake .#<name> --target-host root@<ip>
+
+# Booting from a NixOS installer ISO instead: run disko manually, then install.
+disko --mode destroy,format,mount --flake .#<name>   # or a plain disko config file
+```
+
+Hosts that want disko-driven installs set `diskoConfig = true` (→ `machine/<name>/disko.nix`) or a path/string pointing at their disko config, and must not import `hardware-configuration.nix`. `two-b` keeps its hardware-configuration.nix (installed before disko). `sp-nixos-lab` is disko-managed via `machine/sp-nixos-lab/disk-config.nix` (nvme0n1 = 1G ESP + ext4 root; sda = ext4 /mnt/delta):
+
+```bash
+nix develop -c nixos-anywhere --flake .#sp-nixos-lab --target-host root@<ip>
+```
 
 ### DevShell
 
 ```bash
 nix develop .           # enter devShell
 ```
-Packages available: `nix`, `git`, `alejandra`, `shellcheck`, `jq`.
-- Format a file: `alejandra --format <file>` (repo is *not* currently alejandra-formatted — only format files you touch).
+Packages available: `nix`, `git`, `alejandra`, `shellcheck`, `jq`, `nixos-anywhere`, `disko`.
+- Format a file: `alejandra <file>` (repo is *not* currently alejandra-formatted — only format files you touch).
 - Check formatting: `alejandra --check <file>`.
 - Validate shell scripts: `shellcheck <file>`.
 
@@ -124,5 +150,5 @@ Packages available: `nix`, `git`, `alejandra`, `shellcheck`, `jq`.
 - `env/*.env` files are gitignored (API keys for figma/stitch). Never commit or read secrets into flake output.
 - `sudo` is actually `run0` with `enableSudoAlias` and `wheelNeedsPassword = true` — deploy commands prompt for a password and won't run unattended.
 - OpenCode settings, including MCP servers, are user-managed in `~/.config/opencode/`.
-- `AGENTS.md` (the persistent agent instructions) is flake-managed: source is `user/modules/productivity/llm-agent/AGENTS.md`, deployed to `~/.config/opencode/AGENTS.md`. Edit the source in the flake, not the deployed copy. Note: `nix flake check` evaluates from a git-derived store path, so **untracked** files won't appear there — commit (or at least `git add`) before checking.
-- The module order in `flake.nix`'s `nixosConfigurations.two-b` is load-bearing: folding `desktop-env`/`shared/modules`/`user/system` into `configuration.nix`'s imports reorders module evaluation and changes derivations even though the package set stays identical. See `docs/adr/0004`.
+- `AGENTS.md` (the persistent agent instructions) is flake-managed: source is `user/spyro/modules/productivity/llm-agent/AGENTS.md`, deployed to `~/.config/opencode/AGENTS.md`. Edit the source in the flake, not the deployed copy. Note: `nix flake check` evaluates from a git-derived store path, so **untracked** files won't appear there — commit (or at least `git add`) before checking.
+- The module order in `flake.nix`'s `nixosConfigurations.two-b` is load-bearing: folding `desktop-env`/`shared/modules`/`user/spyro/system` into `configuration.nix`'s imports reorders module evaluation and changes derivations even though the package set stays identical. See `docs/adr/0004`.
