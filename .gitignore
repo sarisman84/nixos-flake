@@ -6,4 +6,4 @@ result-*
 .direnv
 
 # Ignore local llm-agent environment files
-users/spyro/modules/productivity/llm-agent/env/*.env
+user/modules/productivity/llm-agent/env/*.env

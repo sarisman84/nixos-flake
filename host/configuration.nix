@@ -6,7 +6,7 @@
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
     ./locale.nix
-    ../../shared/modules/nvidia.nix
+    ../shared/modules/nvidia.nix
     ./networking.nix
     ./bluetooth.nix
     ./audio.nix

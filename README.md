@@ -28,11 +28,11 @@ Currently manages the `two-b` host (`x86_64-linux`, KDE Plasma) and the `spyro` 
 ```
 flake.nix                  # flake inputs + outputs; assembles nixosConfigurations.two-b
 flake.lock
-hosts/two-b/               # NixOS host config
+host/                      # NixOS host config
   configuration.nix        #   entry module: users, GC, bootloader, security
   hardware-configuration.nix, locale.nix, networking.nix, bluetooth.nix,
   audio.nix, fancontrol.nix
-users/spyro/
+user/
   modules/                 # Home Manager modules, imported via default.nix chain
   system/                  # NixOS modules this user contributes
 desktop-env/kde-plasma/    # Desktop environment module
@@ -42,11 +42,11 @@ docs/adr/                  # Architecture decision records
 
 ## How it works
 
-- `flake.nix` defines `nixosConfigurations.two-b` with `lib.nixosSystem`, importing `hosts/two-b/configuration.nix` plus the desktop environment, shared modules, and the user's system modules — in that order (module order affects list-option merge order; see [ADR-0004](./docs/adr/0004-single-host-traditional-flake.md)).
-- Home Manager is wired in the same file: `home-manager.users.spyro` imports `users/spyro/modules/`, with `useGlobalPkgs`, `useUserPackages`, and `stateVersion = "25.11"`.
+- `flake.nix` defines `nixosConfigurations.two-b` with `lib.nixosSystem`, importing `host/configuration.nix` plus the desktop environment, shared modules, and the user's system modules — in that order (module order affects list-option merge order; see [ADR-0004](./docs/adr/0004-single-host-traditional-flake.md)).
+- Home Manager is wired in the same file: `home-manager.users.spyro` imports `user/modules/`, with `useGlobalPkgs`, `useUserPackages`, and `stateVersion = "25.11"`.
 - `pkgs` (nixos-unstable) and `pkgsStable` (nixos-26.05) are imported in `flake.nix` with the shared package config (`allowUnfree`, `cudaSupport`, `permittedInsecurePackages`, the gtk2 warning handler).
 - Special args passed to modules: `inputs` and `pkgsStable` — on both the NixOS and Home Manager sides.
-- NixOS users live in `hosts/two-b/configuration.nix` (`users.users.spyro`).
+- NixOS users live in `host/configuration.nix` (`users.users.spyro`).
 
 ## Installation
 
@@ -83,7 +83,7 @@ nix develop github:sarisman84/nixos-flake
 The devShell provides `nix`, `git`, `alejandra` (formatter), and `shellcheck`.
 
 > [!NOTE]
-> The `nixosConfigurations` outputs are NixOS-specific and cannot be applied on a non-NixOS system. For pure Home Manager usage, use the [home-manager flake](https://github.com/nix-community/home-manager) pattern directly against `users/spyro/modules/`.
+> The `nixosConfigurations` outputs are NixOS-specific and cannot be applied on a non-NixOS system. For pure Home Manager usage, use the [home-manager flake](https://github.com/nix-community/home-manager) pattern directly against `user/modules/`.
 
 ## Development
 
@@ -103,7 +103,7 @@ Format Nix files with `alejandra --format <file>`; check shell scripts with `she
 
 ## Garbage collection
 
-Automatic Nix store garbage collection is configured directly in `hosts/two-b/configuration.nix`:
+Automatic Nix store garbage collection is configured directly in `host/configuration.nix`:
 
 - `nix.gc.automatic = true` — installs the `nix-gc` systemd service + timer.
 - `nix.gc.dates = "weekly"` — the timer's cron schedule.
@@ -120,7 +120,7 @@ User modules are Home Manager modules loaded per user. The `home-manager.users.s
 The current structure:
 
 ```
-users/spyro/modules/
+user/modules/
   default.nix            # imports the top-level modules below
   general.nix
   browser.nix
@@ -138,14 +138,14 @@ users/spyro/modules/
 To add a module:
 
 1. **Create the file** in the appropriate place:
-   - Top-level concern → `users/spyro/modules/<name>.nix`
-   - Belongs under an existing category (e.g. `productivity/`) → `users/spyro/modules/productivity/<name>.nix`
-   - New category → create `users/spyro/modules/<category>/default.nix` and put modules inside it.
+   - Top-level concern → `user/modules/<name>.nix`
+   - Belongs under an existing category (e.g. `productivity/`) → `user/modules/productivity/<name>.nix`
+   - New category → create `user/modules/<category>/default.nix` and put modules inside it.
 
 2. **Reference it** in the `imports` list of the enclosing `default.nix`:
-   - Top-level file → add `./<name>.nix` to `users/spyro/modules/default.nix`
-   - File inside a category → add `./<name>.nix` to that category's `default.nix` (e.g. `users/spyro/modules/productivity/default.nix`)
-   - A new category directory → add `./<category>` to `users/spyro/modules/default.nix`
+   - Top-level file → add `./<name>.nix` to `user/modules/default.nix`
+   - File inside a category → add `./<name>.nix` to that category's `default.nix` (e.g. `user/modules/productivity/default.nix`)
+   - A new category directory → add `./<category>` to `user/modules/default.nix`
 
 3. **Write the module** as a Home Manager module:
 
@@ -167,12 +167,12 @@ To add a module:
 
 ### System-specific (NixOS) modules
 
-The `modules/` directory above holds **Home Manager** modules (per-user, `home.*` options). If a user needs to affect the **system** itself — NixOS options like `services.*`, `environment.*`, `boot.*`, `hardware.*` — they add a **system module** under `users/spyro/system/`.
+The `modules/` directory above holds **Home Manager** modules (per-user, `home.*` options). If a user needs to affect the **system** itself — NixOS options like `services.*`, `environment.*`, `boot.*`, `hardware.*` — they add a **system module** under `user/system/`.
 
-These are wired in via the `flake.nix` module list (`./users/spyro/system`), whose `default.nix` chain pulls them in:
+These are wired in via the `flake.nix` module list (`./user/system`), whose `default.nix` chain pulls them in:
 
 ```
-users/spyro/system/
+user/system/
   default.nix            # imports ./modules
   modules/
     default.nix          # imports the modules below
@@ -183,7 +183,7 @@ users/spyro/system/
 
 To add a system module:
 
-1. Create the file under `users/spyro/system/modules/` (top-level or in a subcategory, same rules as Home Manager modules).
+1. Create the file under `user/system/modules/` (top-level or in a subcategory, same rules as Home Manager modules).
 2. Reference it in the enclosing `system/modules/.../default.nix` `imports` list.
 3. Write it as a **NixOS** module (note the different options and special args):
 
