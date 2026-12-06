@@ -9,7 +9,7 @@
 #     p1  1G   vfat ESP, mounted at /boot (systemd-boot)
 #     p2  rest ext4, mounted at /
 #   sda (HDD, secondary):
-#     p1  100% ext4, mounted at /mnt/data
+#     p1  100% ext4, mounted at /mnt/delta
 {...}: {
   disko.devices = {
     disk.nvme = {
