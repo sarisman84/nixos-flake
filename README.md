@@ -51,7 +51,7 @@ docs/adr/                  # Architecture decision records
 
 - `flake.nix` defines each host with one `mkHost` call — `nixosConfigurations.two-b = mkHost { name = "two-b"; }`. The assembler (`shared/configs/host-config.nix`) reads `machine/<name>/host.nix` (metadata: `system`, `environment`, `sharedModules`, `diskoConfig`, `permittedInsecurePackages`) and imports `machine/two-b/configuration.nix` plus disko (if configured), the desktop environment, shared modules, and the users' system modules — in that order (module order affects list-option merge order; see [ADR-0004](./docs/adr/0004-single-host-traditional-flake.md)).
 - Home Manager is wired by `mkHost` — but only when at least one user contributes HM config: `home-manager.users` gets `homeManagerUsers` from the user pipeline — `shared/configs/user-config.nix` imports each `user/<name>/user.nix` metadata file (default: spyro, importing `user/spyro/modules/`, `stateVersion = "25.11"`) and derives the wiring, with `useGlobalPkgs` and `useUserPackages`.
-- Per-user module trees are optional: a user gets system modules / Home Manager config only when `user/<name>/system` / `user/<name>/modules` exists (auto-detected; overridable via the `systemModules` / `homeManager` metadata bools in `user.nix`). A user with neither directory still gets their `users.users.<name>` declaration.
+- Per-user module trees are optional: a user gets system modules / Home Manager config only when `user/<name>/system` / `user/<name>/modules` exists (auto-detected; overridable via the `systemModules` / `homeManager` metadata bools in `user.nix`, or per host via the `overrides` argument of `getUserConfig` — precedence: host overrides > `user.nix` metadata > auto-detection). A user with neither directory still gets their `users.users.<name>` declaration. The `overrides` argument is keyed by username and takes a bool (both trees) or `{ systemModules, homeManager }` bools — e.g. a headless host declares its users but drops their workstation module trees: `getUserConfig ["spyro"] { spyro = { systemModules = false; homeManager = false; }; }`.
 - Disk provisioning for fresh installs is handled by [disko](https://github.com/nix-community/disko) + [nixos-anywhere](https://github.com/nix-community/nixos-anywhere): a host opts in via `diskoConfig` in `host.nix`, and `nixos-anywhere --flake .#<name>` then partitions the target disk via disko automatically. Both tools are in the devShell.
 - `pkgs` (nixos-unstable) and `pkgsStable` (nixos-26.05) are imported per-system inside `mkHost` with the shared package config from `shared/configs/pkgs-config.nix` (`allowUnfree`, `cudaSupport`, the gtk2 warning handler) merged with the host's `permittedInsecurePackages` from `machine/<name>/host.nix`.
 - Special args passed to modules: `inputs` and `pkgsStable` (plus any `extraSpecialArgs`) — on both the NixOS and Home Manager sides.
@@ -149,8 +149,8 @@ The full argument and metadata spec, with defaults and rationale, is documented 
 
 Instead of copying a `hardware-configuration.nix`, a host can declare its disk layout declaratively with [disko](https://github.com/nix-community/disko):
 
-1. Add `machine/<name>/disko.nix` with a `disko.devices` config (GPT/LVM/LUKS/btrfs/... — see the [disko examples](https://github.com/nix-community/disko/tree/master/example)).
-2. Set `diskoConfig = true;` in `machine/<name>/host.nix` (or point it at another file: `diskoConfig = "layouts/btrfs.nix";`).
+1. Add `machine/<name>/disk-config.nix` with a `disko.devices` config (GPT/LVM/LUKS/btrfs/... — see the [disko examples](https://github.com/nix-community/disko/tree/master/example)).
+2. Set `diskoConfig = true;` in `machine/<name>/host.nix` — explicit opt-in; the config file name is fixed by convention (`disk-config.nix`).
 3. Do **not** import `hardware-configuration.nix` — disko derives `fileSystems`, `boot`, and `swapDevices` from `disko.devices`.
 
 `mkHost` then wires disko's NixOS module into the host, and `nixos-anywhere --flake .#<name> --target-host root@<ip>` partitions and formats the target disk automatically (it builds the host's `system.build.diskoScript`). From a NixOS installer ISO you can run the same layout manually: `disko --mode destroy,format,mount --flake .#<name>`.
@@ -160,7 +160,7 @@ Instead of copying a `hardware-configuration.nix`, a host can declare its disk l
 User modules are Home Manager modules loaded per user. The user pipeline maps each user in `user/<name>/user.nix` (default: spyro) to that user's `user/<name>/modules/` **directory**, which resolves to `modules/default.nix`; that file's `imports` list is what actually pulls each module in. So a new module must be both created **and** referenced in the right `default.nix`.
 
 > [!NOTE]
-> The `modules/` directory is **optional**. A user without it (and without `system/`) still gets their `users.users.<name>` declaration, just no modules — useful for service accounts or users configured entirely from elsewhere. Set `homeManager = false;` in `user.nix` to keep the directory but drop the user from Home Manager wiring. If no user contributes HM config, `mkHost` skips the Home Manager module entirely.
+> The `modules/` directory is **optional**. A user without it (and without `system/`) still gets their `users.users.<name>` declaration, just no modules — useful for service accounts or users configured entirely from elsewhere. Set `homeManager = false;` in `user.nix` to keep the directory but drop the user from Home Manager wiring globally, or drop the user's module trees for a *single* host with the `overrides` argument in that host's `getUserConfig` call (see "How it works"). If no user contributes HM config, `mkHost` skips the Home Manager module entirely.
 
 The current structure:
 
@@ -214,7 +214,7 @@ To add a module:
 
 The `modules/` directory above holds **Home Manager** modules (per-user, `home.*` options). If a user needs to affect the **system** itself — NixOS options like `services.*`, `environment.*`, `boot.*`, `hardware.*` — they add a **system module** under `user/spyro/system/`.
 
-These are wired in via `shared/configs/user-config.nix`'s `systemModules` (one entry per user that has a `user/<name>/system` directory — optional, auto-detected; overridable via the `systemModules` bool in `user.nix`), whose `default.nix` chain pulls them in:
+These are wired in via `shared/configs/user-config.nix`'s `systemModules` (one entry per user that has a `user/<name>/system` directory — optional, auto-detected; overridable via the `systemModules` bool in `user.nix` or the per-host `overrides` argument), whose `default.nix` chain pulls them in:
 
 ```
 user/spyro/system/

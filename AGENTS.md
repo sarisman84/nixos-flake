@@ -29,7 +29,7 @@ machine/                   # one directory per host
     configuration.nix      #   entry module: users.users, nix.gc, bootloader, security, per-concern imports
     hardware-configuration.nix, locale.nix, networking.nix, bluetooth.nix, audio.nix, fancontrol.nix
   sp-nixos-lab/
-    host.nix               #   disko-managed install target (diskoConfig = "disk-config.nix")
+    host.nix               #   disko-managed install target (diskoConfig = true)
     configuration.nix, locale.nix, networking.nix
     disk-config.nix        #   disko layout: nvme0n1 = 1G ESP (/boot) + ext4 root; sda = ext4 /mnt/delta
 user/
@@ -50,9 +50,9 @@ AGENTS.md                  # this file
 - `flake.nix` imports the `mkHost` assembler from `shared/configs/host-config.nix` and declares each host with one call: `nixosConfigurations.two-b = mkHost { name = "two-b"; userConfig = ...; }`. mkHost reads `machine/<name>/host.nix` (metadata: `system`, `environment`, `sharedModules`, `diskoConfig`, `permittedInsecurePackages`) and assembles the module list — `machine/<name>/configuration.nix`, disko (if configured), `desktop-env/<environment>`, `shared/modules/<name>.nix`, `user/<name>/system`, extra modules, then the Home Manager wiring. **Keep this order** — module order affects list-option merge order and therefore derivations (see `docs/adr/0004`).
 - `machine/<name>/configuration.nix` holds the host-level settings: `networking.hostName`, `nix.gc.*` + `auto-optimise-store`, bootloader, run0/sudo, stateVersion. NixOS user declarations (`users.users.<name>`) come from the user pipeline instead — see below.
 - Adding a host: create `machine/<name>/` (host.nix + configuration.nix + siblings) and add one `mkHost { name = "<name>"; userConfig = ...; }` entry to `nixosConfigurations` (`name` and `userConfig` are required; `extraModules`, `extraSpecialArgs` have defaults — spec at the top of `shared/configs/host-config.nix`).
-- Disk provisioning (nixos-anywhere + disko): a host opts in via `diskoConfig` in `host.nix` — `true` resolves to `machine/<name>/disko.nix`, a string resolves relative to the machine directory, a path is used as-is. mkHost then adds disko's NixOS module + the config, so `nixos-anywhere --flake .#<name> --target-host root@<ip>` partitions the target disk automatically (it builds `config.system.build.diskoScript`). Hosts using disko must NOT import `hardware-configuration.nix` — disko derives `fileSystems`/`boot`/`swapDevices` from `disko.devices`. `two-b` was installed before disko and keeps `hardware-configuration.nix`.
-- User wiring is a pipeline built in `flake.nix`: it passes a `names` list to `shared/configs/user-config.nix`, which imports each `user/<name>/user.nix` metadata file (a plain attrset: `groups`, `isNormalUser`, `isAdmin` — grants `wheel`, the admin group — optional `homeDirectory`, `systemModules`/`homeManager` bool overrides) and derives `nixosUsers` (`users.users.<name>`: `isNormalUser`, `home`, `extraGroups`; `homeDirectory` defaults to `/home/<name>`), `systemModules` (`user/<name>/system`), and `homeManagerUsers` from it. The result is passed to mkHost as `userConfig`.
-- Home Manager and system modules are **optional per user**: `user/<name>/system` and `user/<name>/modules` only need to exist for the user to contribute them (auto-detected; overridable via the `systemModules`/`homeManager` metadata bools). A user with neither directory still gets their `users.users.<name>` declaration. mkHost wires the Home Manager module at all only when at least one user contributes HM config; otherwise `home-manager.users` is skipped entirely. HM wiring itself: `home-manager.users` gets `homeManagerUsers` (each user maps to `user/<name>/modules/`, `stateVersion = "25.11"`), with `useGlobalPkgs`/`useUserPackages`/`backupFileExtension = "backup"`.
+- Disk provisioning (nixos-anywhere + disko): a host opts in by setting `diskoConfig = true` in `host.nix` — explicit opt-in; unset/false means no disko, and the config file is expected at `machine/<name>/disk-config.nix` (by convention). mkHost then adds disko's NixOS module + the config, so `nixos-anywhere --flake .#<name> --target-host root@<ip>` partitions the target disk automatically (it builds `config.system.build.diskoScript`). Hosts using disko must NOT import `hardware-configuration.nix` — disko derives `fileSystems`/`boot`/`swapDevices` from `disko.devices`. `two-b` was installed before disko and keeps `hardware-configuration.nix`.
+- User wiring is a pipeline built in `flake.nix`: it passes a `names` list to `shared/configs/user-config.nix`, which imports each `user/<name>/user.nix` metadata file (a plain attrset: `groups`, `isNormalUser`, `isAdmin` — grants `wheel`, the admin group — optional `homeDirectory`, `systemModules`/`homeManager` bool overrides) and derives `nixosUsers` (`users.users.<name>`: `isNormalUser`, `home`, `extraGroups`; `homeDirectory` defaults to `/home/<name>`), `systemModules` (`user/<name>/system`), and `homeManagerUsers` from it. The second argument, `overrides` (pass `{}` for none), is a per-host module override keyed by username: a bool (applies to both trees) or `{ systemModules, homeManager }` bools, taking precedence over the `user.nix` metadata — e.g. `sp-nixos-lab` declares spyro but drops both module trees (headless machine). The result is passed to mkHost as `userConfig`.
+- Home Manager and system modules are **optional per user**: `user/<name>/system` and `user/<name>/modules` only need to exist for the user to contribute them (auto-detected; overridable via the `systemModules`/`homeManager` metadata bools or the per-host `overrides` argument — precedence: host overrides > user.nix metadata > auto-detection). A user with neither directory still gets their `users.users.<name>` declaration. mkHost wires the Home Manager module at all only when at least one user contributes HM config; otherwise `home-manager.users` is skipped entirely. HM wiring itself: `home-manager.users` gets `homeManagerUsers` (each user maps to `user/<name>/modules/`, `stateVersion = "25.11"`), with `useGlobalPkgs`/`useUserPackages`/`backupFileExtension = "backup"`.
 - `pkgs` (nixos-unstable) and `pkgsStable` (nixos-26.05) are imported per-system inside mkHost with the shared config from `shared/configs/pkgs-config.nix` (`allowUnfree`, `cudaSupport`, gtk2 warn handler) merged with the host's `permittedInsecurePackages` from `machine/<name>/host.nix`.
 - SpecialArgs on both sides: `inputs` and `pkgsStable` (plus any `extraSpecialArgs`). Home Manager modules reference flake inputs as `inputs` (formerly `flake-inputs`).
 
@@ -62,7 +62,7 @@ AGENTS.md                  # this file
 - Add a system module → same under `user/spyro/system/modules/`; the tree is imported wholesale via user-config.nix's `systemModules`.
 - Add a user → create `user/<name>/` with `user.nix` (metadata attrset: `groups`, `isNormalUser`, optional `isAdmin`/`homeDirectory`), then add the name to `names` in `flake.nix`. `modules/` (Home Manager) and `system/` (NixOS modules) are **optional** — include only what the user needs; a user with neither still gets their `users.users.<name>` declaration.
 - Add a host-level setting → `machine/<name>/configuration.nix` or a new per-concern `.nix` there.
-- Add a host → `machine/<name>/` directory (host.nix + configuration.nix + siblings) + one `mkHost` entry in `flake.nix` (required: `name`, `userConfig`). For nixos-anywhere installs, set `diskoConfig` in host.nix and add `disko.nix`; don't import `hardware-configuration.nix` there.
+- Add a host → `machine/<name>/` directory (host.nix + configuration.nix + siblings) + one `mkHost` entry in `flake.nix` (required: `name`, `userConfig`). For nixos-anywhere installs, set `diskoConfig = true` in host.nix and add `disk-config.nix`; don't import `hardware-configuration.nix` there.
 - `pkgs` = nixos-unstable; `pkgsStable` = nixos-26.05.
 - Never commit `env/*.env` (gitignored; holds API keys).
 
@@ -92,7 +92,9 @@ These are defined in `user/spyro/modules/productivity/bash/commands.sh` (loaded 
 | Command | What it does |
 |---|---|
 | `config build two-b` | **Deploy** — `sudo nixos-rebuild switch --flake ~/config/nixos-flake/#two-b --show-trace` (needs password; sudo is run0-aliased) |
+| `config build -r two-b root@<ip>` | **Remote install** — `nixos-anywhere --flake .#two-b --target-host root@<ip>` (full install; disko WIPES the target disks) |
 | `config update two-b` | `nix flake update` + deploy with `--upgrade` |
+| `config update -r two-b root@<ip>` | `nix flake update` + remote reinstall via nixos-anywhere |
 | `config clear` | GC + switch boot config |
 | `config` | Open the flake in VSCode |
 | `check` | `git status` |
@@ -128,11 +130,13 @@ nix develop -c nixos-anywhere --flake .#<name> --target-host root@<ip>
 disko --mode destroy,format,mount --flake .#<name>   # or a plain disko config file
 ```
 
-Hosts that want disko-driven installs set `diskoConfig = true` (→ `machine/<name>/disko.nix`) or a path/string pointing at their disko config, and must not import `hardware-configuration.nix`. `two-b` keeps its hardware-configuration.nix (installed before disko). `sp-nixos-lab` is disko-managed via `machine/sp-nixos-lab/disk-config.nix` (nvme0n1 = 1G ESP + ext4 root; sda = ext4 /mnt/delta):
+Hosts that want disko-driven installs set `diskoConfig = true` (config at `machine/<name>/disk-config.nix`), and must not import `hardware-configuration.nix`. `two-b` keeps its hardware-configuration.nix (installed before disko). `sp-nixos-lab` is disko-managed via `machine/sp-nixos-lab/disk-config.nix` (nvme0n1 = 1G ESP + ext4 root; sda = ext4 /mnt/delta):
 
 ```bash
 nix develop -c nixos-anywhere --flake .#sp-nixos-lab --target-host root@<ip>
 ```
+
+The interactive `config build -r <host> <user@ip>` / `config update -r <host> <user@ip>` commands wrap exactly this invocation (via `nix develop -c` from the repo dir), so they also work outside the devShell. Both are full installs — disko wipes the target disks. For password-auth targets (no SSH key on the installer yet), `export SSHPASS` first (e.g. `read -rs SSHPASS && export SSHPASS` to keep it out of history) — the commands detect `SSHPASS` and pass nixos-anywhere `--env-password`.
 
 ### DevShell
 
