@@ -27,17 +27,18 @@
 #                   resolves to shared/modules/<name>.nix. Defaults to
 #                   ["general"]. Machine-specific settings belong in the
 #                   machine's own configuration.nix imports instead.
-#   diskoConfig   — disko config for nixos-anywhere installs. Resolution:
-#                   true → machine/<name>/disko.nix (by convention); a string
-#                   → resolved relative to the machine directory; a path →
-#                   used as-is. When set, disko's NixOS module and the config
+#   diskoConfig   — bool; explicit opt-in for disko-based provisioning for
+#                   nixos-anywhere installs. Must be set to true: there is no
+#                   implicit default (unset or false → no disko wiring), and
+#                   string/path values are no longer accepted. When true, the
+#                   disko config is expected at machine/<name>/disk-config.nix
+#                   (by convention), and disko's NixOS module + the config
 #                   join the module list, so `nixos-anywhere --flake .#<name>`
-#                   partitions the target disk via disko automatically (it
+#                   partitions the target disks via disko automatically (it
 #                   builds <config>.system.build.diskoScript). Hosts using
 #                   disko must NOT import hardware-configuration.nix — disko
 #                   derives fileSystems/boot/swapDevices from disko.devices
-#                   (disko.enableConfig, true by default). Defaults to null
-#                   (no disko wiring).
+#                   (disko.enableConfig, true by default).
 #   permittedInsecurePackages — nixpkgs config entries permitting packages
 #                   marked insecure/broken upstream (e.g. "electron-42.11.18",
 #                   "rider-2026.2.4"), applied to both the unstable and stable
@@ -126,26 +127,17 @@ in
       else root + /desktop-env/${environment};
     sharedModules = map (entry: root + /shared/modules/${entry}.nix) sharedModuleNames;
 
-    # disko config resolution (see the diskoConfig field docs at the top):
-    # true → machine/<name>/disko.nix, string → relative to the machine
-    # directory, path → as-is, null/false → no disko.
-    diskoConfig = let
-      configured = hostMeta.diskoConfig or null;
-    in
-      if configured == null || configured == false
-      then null
-      else if configured == true
-      then root + /machine/${name}/disko.nix
-      else if builtins.isString configured
-      then root + /machine/${name}/${configured}
-      else configured;
-    # The disko module must precede anything that reads the derived
-    # fileSystems/boot options; right after the machine config keeps it with
-    # the other machine-level infrastructure.
-    diskoModules =
-      if diskoConfig == null
-      then []
-      else [inputs.disko.nixosModules.disko diskoConfig];
+    # Disko provisioning: opting in is explicit — the host metadata must set
+    # `diskoConfig = true` (field docs at the top); unset/false means no disko
+    # wiring, and non-boolean values fail evaluation. The config file follows
+    # the convention machine/<name>/disk-config.nix. The disko module must
+    # precede anything that reads the derived fileSystems/boot options; right
+    # after the machine config keeps it with the other machine-level
+    # infrastructure.
+    diskoModules = lib.optionals (hostMeta.diskoConfig or false) [
+      inputs.disko.nixosModules.disko
+      (root + /machine/${name}/disk-config.nix)
+    ];
 
     # Home Manager is wired only when at least one user actually contributes
     # HM config (user-config.nix includes a user's modules/ dir only when it

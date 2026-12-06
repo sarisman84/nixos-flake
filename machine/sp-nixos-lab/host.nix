@@ -7,7 +7,7 @@
   ];
   permittedInsecurePackages = [];
   # disko-driven install target: nixos-anywhere partitions the target disks
-  # (nvme0n1 = boot + root, sda = /mnt/delta) via this config; see
-  # disk-config.nix. No hardware-configuration.nix on this host.
-  diskoConfig = "disk-config.nix";
+  # (nvme0n1 = boot + root, sda = /mnt/delta) via disk-config.nix (the
+  # convention for diskoConfig = true). No hardware-configuration.nix here.
+  diskoConfig = true;
 }

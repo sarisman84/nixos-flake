@@ -14,11 +14,11 @@
 #                   resolves to shared/modules/<name>.nix (general: nix
 #                   settings, flatpak, fonts, common packages; nvidia: GPU
 #                   driver + Vulkan userspace). Defaults to ["general"].
-#   diskoConfig   — disko config for nixos-anywhere installs (true →
-#                   disko.nix in this directory, string → relative to it,
-#                   path → as-is). two-b was installed before disko was
-#                   adopted, so it keeps hardware-configuration.nix instead.
-#                   Defaults to null (unset).
+#   diskoConfig   — bool; set to true explicitly to enable disko
+#                   provisioning (the config then lives in disk-config.nix in
+#                   this directory). two-b was installed before disko was
+#                   adopted, so it keeps hardware-configuration.nix instead
+#                   (unset → no disko).
 #   permittedInsecurePackages — nixpkgs config entries permitting packages
 #                   marked insecure/broken upstream, applied to both nixpkgs
 #                   imports. Defaults to [].
