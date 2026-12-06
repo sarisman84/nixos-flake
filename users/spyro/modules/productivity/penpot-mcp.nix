@@ -1,9 +1,9 @@
 {
-  flake-inputs,
+  inputs,
   pkgs,
   ...
 }: let
-  penpot-mcp = flake-inputs.penpot-mcp.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  penpot-mcp = inputs.penpot-mcp.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
   # 4400 is the plugin port the launcher binds first.
   port = 4400;
@@ -19,7 +19,7 @@
     fi
   '';
 in {
-  imports = [flake-inputs.penpot-mcp.homeManagerModules.default];
+  imports = [inputs.penpot-mcp.homeManagerModules.default];
   programs.penpot-mcp.enable = true;
 
   # Always-on (same pattern as the always-on modeldesk / openchamber user

@@ -1,29 +1,59 @@
 # Edit this configuration file to define what should be installed on
 # your system.  Help is available in the configuration.nix(5) man page
 # and in the NixOS manual (accessible by running ‘nixos-help’).
-
-{ sharedImports, ... }:
-{
+{...}: {
   imports = [
     # Include the results of the hardware scan.
     ./hardware-configuration.nix
     ./locale.nix
-    sharedImports.nvidia
+    ../../shared/modules/nvidia.nix
     ./networking.nix
     ./bluetooth.nix
     ./audio.nix
     ./fancontrol.nix
   ];
 
+  # Desktop environment, shared system modules, and the NixOS modules
+  # contributed by the spyro user are wired in flake.nix, in the same module
+  # order the retired builder library used (see docs/adr/0004).
+
+  networking.hostName = "two-b";
+
+  users.users.spyro = {
+    isNormalUser = true;
+    home = "/home/spyro";
+    extraGroups = [
+      "wheel"
+      "networkmanager"
+      "docker"
+      # kwin_wayland does DRM atomic commits on /dev/dri/card* (root:video,
+      # mode 660) to configure the display. Without video-group membership the
+      # commit fails with "Permission denied" and the session lands on a black
+      # screen after login.
+      "video"
+    ];
+  };
+
+  # Automatic Nix store garbage collection (inlined from the retired builder's
+  # shared/modules/garbage-collection.nix; formerly the nixGC flag in host.nix).
+  # --delete-older-than (not a bare prune) keeps recent generations available
+  # for rollback, which matters since the timer runs unattended.
+  nix.gc = {
+    automatic = true; # enables nix-gc.service + the systemd timer
+    dates = "weekly"; # timer schedule (cron expression)
+    options = "--delete-older-than 300d"; # retention window (~10 months)
+  };
+  # Dedupe identical store paths on every GC run.
+  nix.settings.auto-optimise-store = true;
+
   # Bootloader.
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
 
-  boot.kernelModules = [ "ntsync" ];
+  boot.kernelModules = ["ntsync"];
 
   # Enable CUPS to print documents.
   services.printing.enable = true;
-
 
   environment.variables.EDITOR = "vim";
   programs.mtr.enable = true;
@@ -70,5 +100,4 @@
   # Before changing this value read the documentation for this option
   # (e.g. man configuration.nix or on https://nixos.org/nixos/options.html).
   system.stateVersion = "25.11"; # Did you read the comment?
-
 }

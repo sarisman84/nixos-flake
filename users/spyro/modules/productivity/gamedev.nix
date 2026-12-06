@@ -1,7 +1,7 @@
-{ pkgs,lib, flake-inputs , ... }:
+{ pkgs,lib, inputs , ... }:
 {
     imports = [
-       flake-inputs.nix-flatpak.homeManagerModules.nix-flatpak
+       inputs.nix-flatpak.homeManagerModules.nix-flatpak
     ];
     programs = {
         obsidian.enable = true;

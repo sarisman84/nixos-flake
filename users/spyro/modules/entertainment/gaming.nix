@@ -1,14 +1,14 @@
-{ pkgs, flake-inputs, ... }:
+{ pkgs, inputs, ... }:
 let
   patched-moonlight = (pkgs.callPackage ./moonlight-qt-patched.nix { inherit pkgs; });
 
-  nix-citizen = with pkgs.stdenv.hostPlatform; flake-inputs.nix-citizen.packages.${system};
-  nix-gaming = with pkgs.stdenv.hostPlatform; flake-inputs.nix-gaming.packages.${system};
+  nix-citizen = with pkgs.stdenv.hostPlatform; inputs.nix-citizen.packages.${system};
+  nix-gaming = with pkgs.stdenv.hostPlatform; inputs.nix-gaming.packages.${system};
 in
 {
 
   imports = [
-    flake-inputs.nix-flatpak.homeManagerModules.nix-flatpak
+    inputs.nix-flatpak.homeManagerModules.nix-flatpak
   ];
 
   programs = {

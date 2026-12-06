@@ -1,4 +1,4 @@
-{ pkgs, flake-inputs, ... }:
+{ pkgs, inputs, ... }:
 let
   ext = import ./packaged_vscode.nix { inherit pkgs; };
 in
@@ -6,7 +6,7 @@ in
 
 
   imports = [
-    flake-inputs.nix-flatpak.homeManagerModules.nix-flatpak
+    inputs.nix-flatpak.homeManagerModules.nix-flatpak
   ];
 
   home = {
