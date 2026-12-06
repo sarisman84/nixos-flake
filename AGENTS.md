@@ -2,7 +2,7 @@
 
 ## Overview
 
-A NixOS + Home Manager flake managing one host (`two-b`, `x86_64-linux`) and one user (`spyro`) as a traditional single-host flake: `flake.nix` assembles `nixosConfigurations.two-b` directly — there is no builder library. Outputs the NixOS system configuration and a shared devShell.
+A NixOS + Home Manager flake managing one host (`two-b`, `x86_64-linux`) and one user (`spyro`), multi-host ready via `mkHost`: `flake.nix` declares each host with one `mkHost { name = ...; }` call (assembler: `shared/configs/host-config.nix`) — there is no directory-scanning builder. Outputs the NixOS system configurations and a shared devShell.
 
 ## Agent skills
 
@@ -21,33 +21,38 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 ## Repo layout
 
 ```
-flake.nix                  # flake inputs + outputs; assembles nixosConfigurations.two-b + devShells
+flake.nix                  # flake inputs + outputs; nixosConfigurations via mkHost + devShells
 flake.lock
-host/                      # NixOS host config
-  configuration.nix        #   entry module: users.users, nix.gc, bootloader, security, per-concern imports
-  hardware-configuration.nix, locale.nix, networking.nix, bluetooth.nix, audio.nix, fancontrol.nix
+machine/                   # one directory per host
+  two-b/
+    configuration.nix      #   entry module: users.users, nix.gc, bootloader, security, per-concern imports
+    hardware-configuration.nix, locale.nix, networking.nix, bluetooth.nix, audio.nix, fancontrol.nix
 user/
   modules/                 # Home Manager modules, imported via the default.nix chain
-  system/                  # NixOS modules the user contributes (imported from flake.nix)
+  system/                  # NixOS modules the user contributes (imported via mkHost)
 desktop-env/kde-plasma/    # Desktop environment module
-shared/modules/            # Shared NixOS modules (nvidia.nix, general.nix)
+shared/
+  modules/                 # Shared NixOS modules (nvidia.nix, general.nix)
+  configs/                 # mkHost assembler (host-config.nix), user wiring (user-config.nix), nixpkgs config (pkgs-config.nix)
 docs/adr/                  # Architecture decision records
 AGENTS.md                  # this file
 ```
 
 ## How it works
 
-- `flake.nix` builds `nixosConfigurations.two-b` with `lib.nixosSystem`; its module list is `host/configuration.nix`, `desktop-env/kde-plasma`, `shared/modules/general.nix`, `user/system`, then the Home Manager wiring. **Keep this order** — module order affects list-option merge order and therefore derivations (see `docs/adr/0004`).
-- `configuration.nix` holds the host-level settings: `networking.hostName`, `users.users.spyro` (groups incl. `video`), `nix.gc.*` + `auto-optimise-store`, bootloader, run0/sudo, stateVersion.
-- Home Manager wiring lives in `flake.nix`: `home-manager.users.spyro` imports `user/modules/`, `useGlobalPkgs`/`useUserPackages`/`backupFileExtension = "backup"`, `stateVersion = "25.11"`.
-- `pkgs` (nixos-unstable) and `pkgsStable` (nixos-26.05) are imported in `flake.nix` with the shared `pkgsConfig` (`allowUnfree`, `cudaSupport`, `permittedInsecurePackages`, gtk2 warn handler).
-- SpecialArgs on both sides: `inputs` and `pkgsStable`. Home Manager modules reference flake inputs as `inputs` (formerly `flake-inputs`).
+- `flake.nix` imports the `mkHost` assembler from `shared/configs/host-config.nix` and declares each host with one call: `nixosConfigurations.two-b = mkHost { name = "two-b"; }`. mkHost assembles the module list — `machine/<name>/configuration.nix`, `desktop-env/kde-plasma`, `shared/modules/general.nix`, `user/system`, extra modules, then the Home Manager wiring. **Keep this order** — module order affects list-option merge order and therefore derivations (see `docs/adr/0004`).
+- `machine/<name>/configuration.nix` holds the host-level settings: `networking.hostName`, `users.users.spyro` (groups incl. `video`), `nix.gc.*` + `auto-optimise-store`, bootloader, run0/sudo, stateVersion.
+- Adding a host: create `machine/<name>/` (configuration.nix + siblings) and add one `mkHost { name = "<name>"; }` entry to `nixosConfigurations`. Per-host overrides are mkHost args: `system`, `hostEnv` (a `desktop-env/` directory name), `sharedSystemModules` (names resolving to `shared/modules/<name>.nix`), `extraModules`, `extraSpecialArgs` — spec documented at the top of `shared/configs/host-config.nix`. User wiring (NixOS system modules + Home Manager users) is centralized in `shared/configs/user-config.nix`.
+- Home Manager wiring lives in mkHost: `home-manager.users` comes from `shared/configs/user-config.nix` (`users` attrset; default: spyro importing `user/modules/`, `stateVersion = "25.11"`), with `useGlobalPkgs`/`useUserPackages`/`backupFileExtension = "backup"`.
+- `pkgs` (nixos-unstable) and `pkgsStable` (nixos-26.05) are imported per-system inside mkHost with the shared config from `shared/configs/pkgs-config.nix` (`allowUnfree`, `cudaSupport`, `permittedInsecurePackages`, gtk2 warn handler).
+- SpecialArgs on both sides: `inputs` and `pkgsStable` (plus any `extraSpecialArgs`). Home Manager modules reference flake inputs as `inputs` (formerly `flake-inputs`).
 
 ## Conventions
 
 - Add a user module → drop a `.nix` file into `user/modules/` **and** reference it in the enclosing `default.nix`'s `imports` (unreferenced files are silently ignored).
-- Add a system module → same under `user/system/modules/`; the tree is imported wholesale from `flake.nix`.
-- Add a host-level setting → `host/configuration.nix` or a new per-concern `.nix` there.
+- Add a system module → same under `user/system/modules/`; the tree is imported wholesale via mkHost's `userSystemModules`.
+- Add a host-level setting → `machine/<name>/configuration.nix` or a new per-concern `.nix` there.
+- Add a host → `machine/<name>/` directory + one `mkHost { name = "<name>"; }` entry in `flake.nix`.
 - `pkgs` = nixos-unstable; `pkgsStable` = nixos-26.05.
 - Never commit `env/*.env` (gitignored; holds API keys).
 
