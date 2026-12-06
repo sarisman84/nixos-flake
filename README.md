@@ -31,13 +31,12 @@ flake.lock
 hosts/two-b/               # NixOS host config
   configuration.nix        #   entry module: users, GC, bootloader, security
   hardware-configuration.nix, locale.nix, networking.nix, bluetooth.nix,
-  audio.nix, fancontrol.nix, install-layout.nix (provisioning)
+  audio.nix, fancontrol.nix
 users/spyro/
   modules/                 # Home Manager modules, imported via default.nix chain
   system/                  # NixOS modules this user contributes
 desktop-env/kde-plasma/    # Desktop environment module
 shared/modules/            # Shared NixOS modules (nvidia, general)
-provisioning/              # Offline USB install machinery (see docs/provisioning.md)
 docs/adr/                  # Architecture decision records
 ```
 
@@ -47,7 +46,7 @@ docs/adr/                  # Architecture decision records
 - Home Manager is wired in the same file: `home-manager.users.spyro` imports `users/spyro/modules/`, with `useGlobalPkgs`, `useUserPackages`, and `stateVersion = "25.11"`.
 - `pkgs` (nixos-unstable) and `pkgsStable` (nixos-26.05) are imported in `flake.nix` with the shared package config (`allowUnfree`, `cudaSupport`, `permittedInsecurePackages`, the gtk2 warning handler).
 - Special args passed to modules: `inputs` and `pkgsStable` — on both the NixOS and Home Manager sides.
-- NixOS users live in `hosts/two-b/configuration.nix` (`users.users.spyro`); the offline installer uses `lib.provisionHost` — see [provisioning](./docs/provisioning.md).
+- NixOS users live in `hosts/two-b/configuration.nix` (`users.users.spyro`).
 
 ## Installation
 
@@ -70,6 +69,8 @@ Update the flake inputs and deploy in one step:
 ```bash
 sudo nixos-rebuild switch --flake ~/config/nixos-flake/#two-b --upgrade --show-trace
 ```
+
+For fresh installs on a bare machine, use [nixos-anywhere](https://github.com/nix-community/nixos-anywhere) against this flake's `two-b` output.
 
 ### Nix (non-NixOS systems)
 

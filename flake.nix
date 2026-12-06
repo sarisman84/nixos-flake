@@ -69,18 +69,6 @@
       config = pkgsConfig;
     };
   in {
-    lib.mkInstaller = import ./provisioning/media.nix {inherit nixpkgs;};
-    lib.provisionHost = {
-      hostName,
-      admin,
-      publicKey,
-    }:
-      import ./provisioning/host.nix {
-        inherit nixpkgs admin publicKey;
-        target = inputs.self.nixosConfigurations.${hostName};
-        layout = import ./hosts/${hostName}/install-layout.nix;
-      };
-
     nixosConfigurations.two-b = lib.nixosSystem {
       inherit pkgs system;
 

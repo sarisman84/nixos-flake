@@ -26,13 +26,11 @@ flake.lock
 hosts/two-b/               # NixOS host config
   configuration.nix        #   entry module: users.users, nix.gc, bootloader, security, per-concern imports
   hardware-configuration.nix, locale.nix, networking.nix, bluetooth.nix, audio.nix, fancontrol.nix
-  install-layout.nix       #   offline-install disk layout (provisioning only)
 users/spyro/
   modules/                 # Home Manager modules, imported via the default.nix chain
   system/                  # NixOS modules the user contributes (imported from flake.nix)
 desktop-env/kde-plasma/    # Desktop environment module
 shared/modules/            # Shared NixOS modules (nvidia.nix, general.nix)
-provisioning/              # Offline USB install machinery (see docs/provisioning.md)
 docs/adr/                  # Architecture decision records
 AGENTS.md                  # this file
 ```
@@ -101,10 +99,9 @@ sudo nixos-rebuild switch --flake ~/config/nixos-flake/#two-b --show-trace
 
 **Caveat:** `check`/`build` prove evaluation/build, not runtime correctness; a real deploy is the final test.
 
-### Offline provisioning
+### Fresh installs
 
-- `lib.provisionHost { hostName, admin, publicKey }` returns `system` and `media`. Only fresh installations use `hosts/<name>/install-layout.nix`. See [operator workflow](docs/provisioning.md).
-- Run `python3 provisioning/proof/run.py` from the repository root for the offline KVM install proof. It uses disposable images and never opens a physical target disk.
+Fresh installations use [nixos-anywhere](https://github.com/nix-community/nixos-anywhere) against the flake's `two-b` output (the former offline USB installer was removed).
 
 ### DevShell
 
