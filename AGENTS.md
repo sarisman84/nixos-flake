@@ -2,7 +2,7 @@
 
 ## Overview
 
-A NixOS + Home Manager flake managing one host (`two-b`, `x86_64-linux`) and one user (`spyro`). Outputs NixOS system configurations and a shared devShell.
+A NixOS + Home Manager flake managing one host (`two-b`, `x86_64-linux`) and one user (`spyro`) as a traditional single-host flake: `flake.nix` assembles `nixosConfigurations.two-b` directly — there is no builder library. Outputs the NixOS system configuration and a shared devShell.
 
 ## Agent skills
 
@@ -21,39 +21,35 @@ Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/do
 ## Repo layout
 
 ```
-flake.nix                  # flake inputs + outputs (nixosConfigurations, devShells)
+flake.nix                  # flake inputs + outputs; assembles nixosConfigurations.two-b + devShells
 flake.lock
-hosts/<host>/              # NixOS host configs
-  two-b/                   #   host.nix, configuration.nix, per-concern .nix
-users/<user>/              # Home Manager user configs
-  spyro/
-    user.nix               #   declares spyroFlake.users.spyro
-    modules/               #   Home Manager modules auto-imported (general, bash, llm-agent, vscode, git, ...)
-desktop-env/               # Desktop environment modules (kde-plasma, niri)
-shared/library/            # Shared library
-  builder.nix              #   orchestrator: assembles nixosSystem per host
-  pkgs.nix                 #   mkPkgs: builds unstable + stable nixpkgs sets
-  hosts.nix                #   getHosts, getDesktopEnv, mkSharedImports
-  users.nix                #   getUsers, mkNixosUsers, mkHomeManagerUsers
-  project-types.nix        #   option schemas (host, spyroFlake.users)
-  utilities.nix            #   getDirectoryNames, getNixFileNames
-shared/modules/            # Shared NixOS modules (nvidia.nix, general.nix, garbage-collection.nix)
+hosts/two-b/               # NixOS host config
+  configuration.nix        #   entry module: users.users, nix.gc, bootloader, security, per-concern imports
+  hardware-configuration.nix, locale.nix, networking.nix, bluetooth.nix, audio.nix, fancontrol.nix
+  install-layout.nix       #   offline-install disk layout (provisioning only)
+users/spyro/
+  modules/                 # Home Manager modules, imported via the default.nix chain
+  system/                  # NixOS modules the user contributes (imported from flake.nix)
+desktop-env/kde-plasma/    # Desktop environment module
+shared/modules/            # Shared NixOS modules (nvidia.nix, general.nix)
+provisioning/              # Offline USB install machinery (see docs/provisioning.md)
+docs/adr/                  # Architecture decision records
 AGENTS.md                  # this file
 ```
 
-## How it evaluates
+## How it works
 
-- `builder.nix` reads `hosts/*` → for each host, reads its `users/*` → builds a `lib.nixosSystem` + home-manager config.
-- Each `hosts/<host>/host.nix` declares `host.{name,system,users,desktopEnv}` and `host.utils.{permittedInsecurePackages,nixGC}`. The directory, declared name, flake output and hostname must match.
-- Each `users/<user>/user.nix` declares `spyroFlake.users.<user>` with `{ groups, home, pfp, system-modules }`.
-- SpecialArgs passed to modules: `pkgs` (unstable), `pkgsStable` (26.05), `sharedImports` (from `shared/modules/`), `inputs`, and `nixGC` (the host's GC config; consumed by `shared/modules/garbage-collection.nix`).
-- Per-host flags from `host.nix` are **not** visible as NixOS `config.*` options — they're extracted via `evalModules` in `hosts.nix`. To use one inside a NixOS module, thread it through `specialArgs` in `builder.nix` (as `nixGC` is).
-- Home Manager modules use `{ pkgs, lib, config, ... }`. NixOS modules use `{ pkgs, sharedImports, ... }`.
+- `flake.nix` builds `nixosConfigurations.two-b` with `lib.nixosSystem`; its module list is `hosts/two-b/configuration.nix`, `desktop-env/kde-plasma`, `shared/modules/general.nix`, `users/spyro/system`, then the Home Manager wiring. **Keep this order** — module order affects list-option merge order and therefore derivations (see `docs/adr/0004`).
+- `configuration.nix` holds the host-level settings: `networking.hostName`, `users.users.spyro` (groups incl. `video`), `nix.gc.*` + `auto-optimise-store`, bootloader, run0/sudo, stateVersion.
+- Home Manager wiring lives in `flake.nix`: `home-manager.users.spyro` imports `users/spyro/modules/`, `useGlobalPkgs`/`useUserPackages`/`backupFileExtension = "backup"`, `stateVersion = "25.11"`.
+- `pkgs` (nixos-unstable) and `pkgsStable` (nixos-26.05) are imported in `flake.nix` with the shared `pkgsConfig` (`allowUnfree`, `cudaSupport`, `permittedInsecurePackages`, gtk2 warn handler).
+- SpecialArgs on both sides: `inputs` and `pkgsStable`. Home Manager modules reference flake inputs as `inputs` (formerly `flake-inputs`).
 
 ## Conventions
 
-- Add a host → `hosts/<name>/` with `host.nix` (declare `host.name = "<name>";`) + `configuration.nix` + any `.nix` modules; list the users under `host.users`.
-- Add a user module → drop a `.nix` file into `users/<user>/modules/`; it's auto-imported by `builder.nix` via `getNixFileNames`.
+- Add a user module → drop a `.nix` file into `users/spyro/modules/` **and** reference it in the enclosing `default.nix`'s `imports` (unreferenced files are silently ignored).
+- Add a system module → same under `users/spyro/system/modules/`; the tree is imported wholesale from `flake.nix`.
+- Add a host-level setting → `hosts/two-b/configuration.nix` or a new per-concern `.nix` there.
 - `pkgs` = nixos-unstable; `pkgsStable` = nixos-26.05.
 - Never commit `env/*.env` (gitignored; holds API keys).
 
@@ -126,4 +122,5 @@ Packages available: `nix`, `git`, `alejandra`, `shellcheck`, `jq`.
 - `env/*.env` files are gitignored (API keys for figma/stitch). Never commit or read secrets into flake output.
 - `sudo` is actually `run0` with `enableSudoAlias` and `wheelNeedsPassword = true` — deploy commands prompt for a password and won't run unattended.
 - OpenCode settings, including MCP servers, are user-managed in `~/.config/opencode/`.
-- `AGENTS.md` (the persistent agent instructions) is flake-managed: source is `users/spyro/modules/productivity/llm-agent/AGENTS.md`, deployed to `~/.config/opencode/AGENTS.md`. Edit the source in the flake, not the deployed copy. Note: `nix flake check` evaluates from a git-derived store path, so **untracked** files won't appear there — commit before checking.
+- `AGENTS.md` (the persistent agent instructions) is flake-managed: source is `users/spyro/modules/productivity/llm-agent/AGENTS.md`, deployed to `~/.config/opencode/AGENTS.md`. Edit the source in the flake, not the deployed copy. Note: `nix flake check` evaluates from a git-derived store path, so **untracked** files won't appear there — commit (or at least `git add`) before checking.
+- The module order in `flake.nix`'s `nixosConfigurations.two-b` is load-bearing: folding `desktop-env`/`shared/modules`/`users/spyro/system` into `configuration.nix`'s imports reorders module evaluation and changes derivations even though the package set stays identical. See `docs/adr/0004`.
