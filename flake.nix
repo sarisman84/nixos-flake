@@ -1,5 +1,5 @@
 {
-  description = "NixOS configuration for two-b — traditional single-host flake";
+  description = "NixOS host configurations — one machine/<name> tree per host, assembled by mkHost";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -38,71 +38,18 @@
     ...
   }: let
     lib = nixpkgs.lib;
-    system = "x86_64-linux";
 
-    # Package-set config shared by the unstable and stable nixpkgs imports
-    # (formerly shared/library/pkgs.nix).
-    pkgsConfig = {
-      allowUnfree = true;
-      cudaSupport = true;
-      permittedInsecurePackages = [
-        "electron-42.11.18"
-        "rider-2026.2.4"
-      ];
-      # gtk2 is marked broken upstream (removal planned before NixOS 27.05,
-      # https://github.com/NixOS/nixpkgs/issues/410814). It is still in the
-      # closure via lutris (whose buildFHSEnv rootfs links it), and nixpkgs'
-      # default problems matcher turns "broken" into an evaluation error, so
-      # downgrade it to a warning until lutris drops gtk2.
-      problems.handlers = {
-        "gtk+".broken = "warn";
-      };
-    };
-
-    pkgs = import nixpkgs {
-      inherit system;
-      config = pkgsConfig;
-    };
-
-    pkgsStable = import inputs.nixpkgs-stable {
-      inherit system;
-      config = pkgsConfig;
+    # Host assembler — see shared/configs/host-config.nix for the spec.
+    # Adding a host: a machine/<name>/ directory plus one entry in
+    # nixosConfigurations; module assembly, the nixpkgs imports, and the
+    # Home Manager wiring all live there now.
+    mkHost = import ./shared/configs/host-config.nix {
+      inherit inputs lib home-manager;
+      root = ./.; # repo root; mkHost's default module paths hang off this
     };
   in {
-    nixosConfigurations.two-b = lib.nixosSystem {
-      inherit pkgs system;
-
-      specialArgs = {
-        inherit inputs pkgsStable;
-      };
-
-      modules = [
-        ./machine/two-b/configuration.nix
-        # Same module order as the retired builder library used
-        # (see docs/adr/0004): desktop environment, shared modules, then
-        # the NixOS modules contributed by the spyro user.
-        ./desktop-env/kde-plasma
-        ./shared/modules/general.nix
-        ./user/system
-
-        home-manager.nixosModules.home-manager
-        {
-          home-manager.useGlobalPkgs = true;
-          home-manager.useUserPackages = true;
-          home-manager.backupFileExtension = "backup";
-          home-manager.extraSpecialArgs = {
-            inherit inputs pkgsStable;
-          };
-          home-manager.users.spyro = {
-            imports = [./user/modules];
-            home = {
-              username = "spyro";
-              homeDirectory = "/home/spyro";
-              stateVersion = "25.11";
-            };
-          };
-        }
-      ];
+    nixosConfigurations.two-b = mkHost {
+      name = "two-b";
     };
 
     devShells = lib.genAttrs ["x86_64-linux" "aarch64-linux"] (
