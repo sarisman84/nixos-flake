@@ -9,6 +9,21 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # Machine provisioning: disko does declarative disk partitioning,
+    # nixos-anywhere installs NixOS on a remote machine over SSH and drives
+    # disko automatically. Hosts opt in via the `diskoConfig` field in
+    # machine/<name>/host.nix (wiring: shared/configs/host-config.nix).
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
+    nixos-anywhere = {
+      url = "github:nix-community/nixos-anywhere";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.disko.follows = "disko";
+    };
+
     nix-flatpak = {
       url = "github:gmodena/nix-flatpak/?ref=latest";
     };
@@ -38,18 +53,35 @@
     ...
   }: let
     lib = nixpkgs.lib;
+    root = ./.; # repo root; default module paths hang off this
 
-    # Host assembler — see shared/configs/host-config.nix for the spec.
-    # Adding a host: a machine/<name>/ directory plus one entry in
-    # nixosConfigurations; module assembly, the nixpkgs imports, and the
-    # Home Manager wiring all live there now.
-    mkHost = import ./shared/configs/host-config.nix {
-      inherit inputs lib home-manager;
-      root = ./.; # repo root; mkHost's default module paths hang off this
+    # Host assembler — see shared/configs/host-config.nix for the spec. It
+    # reads each machine/<name>/host.nix metadata file (system, environment,
+    # shared modules). Adding a host: a machine/<name>/ directory (host.nix +
+    # configuration.nix + siblings) plus one entry in nixosConfigurations.
+    configureHost = import ./shared/configs/host-config.nix {
+      inherit inputs lib home-manager root;
+    };
+
+    # User wiring: user-config.nix imports each user/<name>/user.nix metadata
+    # file and derives the NixOS user declarations, the per-user system
+    # modules, and the Home Manager users from it.
+    getUserConfig = import ./shared/configs/user-config.nix {
+      inherit inputs lib root;
     };
   in {
-    nixosConfigurations.two-b = mkHost {
+    nixosConfigurations.two-b = configureHost {
       name = "two-b";
+      userConfig = getUserConfig ["spyro"];
+    };
+
+    # Headless lab machine, installed via nixos-anywhere (disko-managed —
+    # see machine/sp-nixos-lab/disk-config.nix). No user accounts yet:
+    # an empty names list wires no users and skips the Home Manager
+    # wiring; switch to getUserConfig ["spyro"] once accounts are needed.
+    nixosConfigurations.sp-nixos-lab = configureHost {
+      name = "sp-nixos-lab";
+      userConfig = getUserConfig [];
     };
 
     devShells = lib.genAttrs ["x86_64-linux" "aarch64-linux"] (
@@ -63,6 +95,11 @@
             pkgs.alejandra
             pkgs.shellcheck
             pkgs.jq
+            # Machine provisioning: nixos-anywhere installs a host from this
+            # flake over SSH (disko-driven partitioning); disko alone
+            # partitions/formats disks when booting from an installer ISO.
+            inputs.nixos-anywhere.packages.${system}.default
+            inputs.disko.packages.${system}.disko
           ];
           shellHook = ''
             echo "nixos-flake devShell — see AGENTS.md for layout, commands, and the check/build/deploy workflow."
