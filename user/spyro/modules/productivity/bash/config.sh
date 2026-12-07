@@ -44,8 +44,10 @@ config() {
 _config_help() {
     echo "Usage: config {build|update|clear|edit|prune} [args...]"
     echo ""
-    echo "  build [-r|--remote|--fresh-install] <host> [<user@ip>]"
-    echo "                        Deploy locally. With -r/--remote, remotely"
+    echo "  build [-l|--list] [-r|--remote|--fresh-install] <host> [<user@ip>]"
+    echo "                        Deploy locally. -l/--list lists the"
+    echo "                        available hosts and exits (no host needed)."
+    echo "                        With -r/--remote, remotely"
     echo "                        deploys <host> onto an existing system at"
     echo "                        <user@ip> (nixos-rebuild switch over"
     echo "                        SSH; the target user needs passwordless"
@@ -55,10 +57,11 @@ _config_help() {
     echo "                        the target disks. For password-auth"
     echo "                        install targets, export SSHPASS first"
     echo "                        (--env-password is then used)."
-    echo "  update [-r|--remote|--fresh-install] <host> [<user@ip>]"
+    echo "  update [-l|--list] [-r|--remote|--fresh-install] <host> [<user@ip>]"
     echo "                        nix flake update + deploy (no prune)."
-    echo "                        -r/--remote and --fresh-install behave"
-    echo "                        as above (remote deploy / full wipe"
+    echo "                        -l/--list lists the available hosts and"
+    echo "                        exits. -r/--remote and --fresh-install"
+    echo "                        behave as above (remote deploy / full wipe"
     echo "                        reinstall)."
     echo "  clear                 GC + switch to the booted config."
     echo "  edit                  Open the nixos-flake repo in VSCode."
@@ -81,18 +84,23 @@ _config_help() {
 
 # Parse the shared flags for build/update. Flags may appear anywhere; the
 # positional args are <host> [<user@ip>], and the target is only accepted
-# with --remote or --fresh-install. Results land in the _cfg_* globals:
-# _cfg_host, _cfg_target, _cfg_remote (0/1), _cfg_fresh_install (0/1).
+# with --remote or --fresh-install. --list lists the flake's hosts and
+# needs no host. Results land in the _cfg_* globals: _cfg_host, _cfg_target,
+# _cfg_remote (0/1), _cfg_fresh_install (0/1), _cfg_list (0/1).
 _config_parse_args() {
     _cfg_host=""
     _cfg_target=""
     _cfg_remote=0
     _cfg_fresh_install=0
+    _cfg_list=0
 
     local -a positional=()
     local arg
     for arg in "$@"; do
         case "$arg" in
+            -l | --list)
+                _cfg_list=1
+                ;;
             -r | --remote)
                 _cfg_remote=1
                 ;;
@@ -110,6 +118,11 @@ _config_parse_args() {
         echo "      (-r deploys onto an existing system; --fresh-install wipes"
         echo "      and reinstalls from scratch)"
         return 1
+    fi
+
+    # --list only shows the available hosts; no host/target validation.
+    if [ "$_cfg_list" -eq 1 ]; then
+        return 0
     fi
 
     if [ "${#positional[@]}" -eq 0 ]; then
@@ -231,6 +244,30 @@ _config_fresh_install() {
     return $status
 }
 
+# List the hosts declared in the flake's nixosConfigurations (the
+# authoritative source — one machine/<name>/ directory per host).
+_config_list_hosts() {
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "  ⚙  Available hosts in nixos-flake"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+    local hosts
+    if ! hosts=$(nix eval --raw ~/config/nixos-flake#nixosConfigurations \
+        --apply 'hosts: builtins.concatStringsSep "\n" (builtins.attrNames hosts)' 2>/dev/null); then
+        echo "  ✘  Could not evaluate the flake — is the repo intact?"
+        return 1
+    fi
+    # Word-splitting is avoided: print one line per host via a read loop.
+    local h
+    while IFS= read -r h; do
+        [ -n "$h" ] && echo "  →  $h"
+    done <<< "$hosts"
+    echo ""
+    echo "  Usage: config build <host>   (deploy)"
+    echo "         config build -r <host> <user@ip>   (remote deploy)"
+    return 0
+}
+
 # Evaluate the flake and switch the system to the given host config.
 # Generation pruning is NOT part of a deploy — use `config prune [N]`
 # explicitly when generations should be trimmed.
@@ -242,6 +279,11 @@ _config_build() {
     _config_parse_args "$@" || return $?
     local host="$_cfg_host"
     local start
+
+    if [ "$_cfg_list" -eq 1 ]; then
+        _config_list_hosts
+        return $?
+    fi
 
     if [ "$_cfg_fresh_install" -eq 1 ]; then
         _config_fresh_install
@@ -343,6 +385,11 @@ _config_prune_generations() {
 _config_update() {
     _config_parse_args "$@" || return $?
     local host="$_cfg_host"
+
+    if [ "$_cfg_list" -eq 1 ]; then
+        _config_list_hosts
+        return $?
+    fi
 
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo "  ↻  Updating & deploying ${host}"

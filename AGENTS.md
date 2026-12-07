@@ -97,6 +97,7 @@ These are defined in `user/spyro/modules/productivity/bash/commands.sh` (loaded 
 | `config update two-b` | `nix flake update` + deploy with `--upgrade` |
 | `config update -r two-b user@<ip>` | `nix flake update` + remote deploy |
 | `config update --fresh-install two-b user@<ip>` | `nix flake update` + full nixos-anywhere reinstall (disks WIPED) |
+| `config build -l` / `config update -l` | List the hosts declared in the flake's `nixosConfigurations` (no host needed) |
 | `config clear` | GC + switch boot config |
 | `config prune [N]` | Delete all but the newest N local system generations. With no N, keeps only the latest deployment; `N` can also be set via `$NIXOS_KEEP_GENERATIONS`. Not run by `config build` anymore |
 | `config edit` | Open the flake in VSCode |
