@@ -19,6 +19,9 @@ config() {
         edit)
             _config_edit
             ;;
+        prune)
+            _config_prune_cmd "$@"
+            ;;
         -h | --help | help)
             _config_help
             return 1
@@ -39,14 +42,11 @@ config() {
 # Print help for the config subcommands and the other shell shortcuts
 # defined alongside them (git-commands.sh, system-tools.sh, services.sh).
 _config_help() {
-    echo "Usage: config {build|update|clear|edit} [args...]"
+    echo "Usage: config {build|update|clear|edit|prune} [args...]"
     echo ""
-    echo "  build [-k|--no-prune] [-r|--remote|--fresh-install] <host> [<user@ip>]"
-    echo "                        Deploy locally; prunes to the newest"
-    echo "                        NIXOS_KEEP_GENERATIONS (3) unless"
-    echo "                        --no-prune is given."
-    echo "                        With -r/--remote, remotely deploys"
-    echo "                        <host> onto an existing system at"
+    echo "  build [-r|--remote|--fresh-install] <host> [<user@ip>]"
+    echo "                        Deploy locally. With -r/--remote, remotely"
+    echo "                        deploys <host> onto an existing system at"
     echo "                        <user@ip> (nixos-rebuild switch over"
     echo "                        SSH; the target user needs passwordless"
     echo "                        sudo). With --fresh-install, runs a"
@@ -62,6 +62,10 @@ _config_help() {
     echo "                        reinstall)."
     echo "  clear                 GC + switch to the booted config."
     echo "  edit                  Open the nixos-flake repo in VSCode."
+    echo "  prune [N]             Delete all but the newest N local system"
+    echo "                        generations. With no N, keeps only the"
+    echo "                        latest; otherwise defaults to"
+    echo "                        \$NIXOS_KEEP_GENERATIONS."
     echo ""
     echo "Other commands:"
     echo "  check                 git status"
@@ -78,22 +82,17 @@ _config_help() {
 # Parse the shared flags for build/update. Flags may appear anywhere; the
 # positional args are <host> [<user@ip>], and the target is only accepted
 # with --remote or --fresh-install. Results land in the _cfg_* globals:
-# _cfg_host, _cfg_target, _cfg_remote (0/1), _cfg_fresh_install (0/1),
-# _cfg_no_prune (0/1).
+# _cfg_host, _cfg_target, _cfg_remote (0/1), _cfg_fresh_install (0/1).
 _config_parse_args() {
     _cfg_host=""
     _cfg_target=""
     _cfg_remote=0
     _cfg_fresh_install=0
-    _cfg_no_prune=0
 
     local -a positional=()
     local arg
     for arg in "$@"; do
         case "$arg" in
-            -k | --no-prune | --keep-all)
-                _cfg_no_prune=1
-                ;;
             -r | --remote)
                 _cfg_remote=1
                 ;;
@@ -233,9 +232,8 @@ _config_fresh_install() {
 }
 
 # Evaluate the flake and switch the system to the given host config.
-# Pass --no-prune (or -k) to keep every deployed generation instead of
-# pruning down to NIXOS_KEEP_GENERATIONS — useful when you want to preserve
-# rollback options (e.g. right after a recovery).
+# Generation pruning is NOT part of a deploy — use `config prune [N]`
+# explicitly when generations should be trimmed.
 # Pass -r/--remote plus a <user@ip> target to remotely deploy the host onto
 # an existing system there (nixos-rebuild over SSH).
 # Pass --fresh-install plus a <user@ip> target to wipe and fresh-install the
@@ -272,12 +270,6 @@ _config_build() {
         echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
         echo "  ✔  ${host} deployed in ${elapsed}s"
         echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-        if [ "$_cfg_no_prune" -eq 0 ]; then
-            _config_prune_generations
-        else
-            echo ""
-            echo "  🔒 Kept all generations (pruning skipped)"
-        fi
     else
         echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
         echo "  ✘  Deploy failed (exit ${status})"
@@ -287,11 +279,35 @@ _config_build() {
     return $status
 }
 
-# Delete all but the newest N NixOS system generations.
-# N is read from $NIXOS_KEEP_GENERATIONS (default 3). No-op when there are
-# fewer than N+1 generations to prune.
+# `config prune [N]` — delete all but the newest N local NixOS system
+# generations. With no argument, keeps only the latest generation; N can
+# also be configured via $NIXOS_KEEP_GENERATIONS.
+_config_prune_cmd() {
+    local keep="${NIXOS_KEEP_GENERATIONS:-1}"
+
+    if [ $# -gt 0 ]; then
+        case "$1" in
+            '' | *[!0-9]* | 0*)
+                echo "  ✘  prune expects a positive integer — usage: config prune [N]"
+                return 1
+                ;;
+            *)
+                keep="$1"
+                ;;
+        esac
+        if [ $# -gt 1 ]; then
+            echo "  ✘  prune takes at most one argument — usage: config prune [N]"
+            return 1
+        fi
+    fi
+
+    _config_prune_generations "$keep"
+}
+
+# Delete all but the newest N NixOS system generations (N is the first
+# argument). No-op when there are fewer than N+1 generations to prune.
 _config_prune_generations() {
-    local keep="${NIXOS_KEEP_GENERATIONS:-3}"
+    local keep="$1"
     local profile="/nix/var/nix/profiles/system"
     local gens total
     local -a toDelete=()
