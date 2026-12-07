@@ -3,8 +3,8 @@
 
 # Dispatches to the appropriate config subcommand.
 config() {
-    local cmd="$1"
-    shift
+    local cmd="${1:-}"
+    [ $# -gt 0 ] && shift
 
     case "$cmd" in
         build)
@@ -16,40 +16,75 @@ config() {
         clear)
             _config_clear "$@"
             ;;
-        -h | --help)
-            echo "Usage: config {build|update|clear} [args...]"
-            echo ""
-            echo "  build [-k|--no-prune] [-r|--remote] <host> [<user@ip>]"
-            echo "                        Deploy locally; prunes to the newest"
-            echo "                        NIXOS_KEEP_GENERATIONS (3) unless"
-            echo "                        --no-prune is given. With -r/--remote,"
-            echo "                        installs <host> on <user@ip> via"
-            echo "                        nixos-anywhere (disko partitions the"
-            echo "                        target disks — they get WIPED). For"
-            echo "                        password-auth targets, export SSHPASS"
-            echo "                        first (--env-password is then used)."
-            echo "  update [-r|--remote] <host> [<user@ip>]"
-            echo "                        nix flake update + deploy (no prune)."
-            echo "                        With -r/--remote, re-runs nixos-anywhere"
-            echo "                        against the target — a full reinstall"
-            echo "                        (disks WIPED)."
-            echo "  clear                 GC + switch to the booted config."
+        edit)
+            _config_edit
+            ;;
+        -h | --help | help)
+            _config_help
+            return 1
+            ;;
+        "")
+            # Bare `config` shows the help instead of acting.
+            _config_help
             return 1
             ;;
         *)
-            _config_edit "$@"
+            echo "  ✘  Unknown command: '$cmd'"
+            echo "      Run 'config --help' to see the available commands."
+            return 1
             ;;
     esac
 }
 
+# Print help for the config subcommands and the other shell shortcuts
+# defined alongside them (git-commands.sh, system-tools.sh, services.sh).
+_config_help() {
+    echo "Usage: config {build|update|clear|edit} [args...]"
+    echo ""
+    echo "  build [-k|--no-prune] [-r|--remote|--fresh-install] <host> [<user@ip>]"
+    echo "                        Deploy locally; prunes to the newest"
+    echo "                        NIXOS_KEEP_GENERATIONS (3) unless"
+    echo "                        --no-prune is given."
+    echo "                        With -r/--remote, remotely deploys"
+    echo "                        <host> onto an existing system at"
+    echo "                        <user@ip> (nixos-rebuild switch over"
+    echo "                        SSH; the target user needs passwordless"
+    echo "                        sudo). With --fresh-install, runs a"
+    echo "                        full nixos-anywhere install on"
+    echo "                        <user@ip> — disko partitions and WIPES"
+    echo "                        the target disks. For password-auth"
+    echo "                        install targets, export SSHPASS first"
+    echo "                        (--env-password is then used)."
+    echo "  update [-r|--remote|--fresh-install] <host> [<user@ip>]"
+    echo "                        nix flake update + deploy (no prune)."
+    echo "                        -r/--remote and --fresh-install behave"
+    echo "                        as above (remote deploy / full wipe"
+    echo "                        reinstall)."
+    echo "  clear                 GC + switch to the booted config."
+    echo "  edit                  Open the nixos-flake repo in VSCode."
+    echo ""
+    echo "Other commands:"
+    echo "  check                 git status"
+    echo "  commit [message]      git add . && git commit -m"
+    echo "  push / pull           git push / git pull --rebase"
+    echo "  branch {create|switch|list|merge} [args]"
+    echo "  repo link <url>       add origin as the remote"
+    echo "  scan / qscan          interactive (ncdu) / quick (dust) disk usage"
+    echo "  oc <openchamber|opencode|both>"
+    echo "                        restart the OpenChamber / opencode services"
+    return 1
+}
+
 # Parse the shared flags for build/update. Flags may appear anywhere; the
 # positional args are <host> [<user@ip>], and the target is only accepted
-# with --remote. Results land in the _cfg_* globals: _cfg_host, _cfg_target,
-# _cfg_remote (0/1), _cfg_no_prune (0/1).
+# with --remote or --fresh-install. Results land in the _cfg_* globals:
+# _cfg_host, _cfg_target, _cfg_remote (0/1), _cfg_fresh_install (0/1),
+# _cfg_no_prune (0/1).
 _config_parse_args() {
     _cfg_host=""
     _cfg_target=""
     _cfg_remote=0
+    _cfg_fresh_install=0
     _cfg_no_prune=0
 
     local -a positional=()
@@ -62,39 +97,90 @@ _config_parse_args() {
             -r | --remote)
                 _cfg_remote=1
                 ;;
+            --fresh-install)
+                _cfg_fresh_install=1
+                ;;
             *)
                 positional+=("$arg")
                 ;;
         esac
     done
 
+    if [ "$_cfg_remote" -eq 1 ] && [ "$_cfg_fresh_install" -eq 1 ]; then
+        echo "  ✘  -r/--remote and --fresh-install are mutually exclusive"
+        echo "      (-r deploys onto an existing system; --fresh-install wipes"
+        echo "      and reinstalls from scratch)"
+        return 1
+    fi
+
     if [ "${#positional[@]}" -eq 0 ]; then
-        echo "  ✘  Missing host — usage: config {build|update} [-r|--remote] <host> [<user@ip>]"
+        echo "  ✘  Missing host — usage: config {build|update} [-r|--remote|--fresh-install] <host> [<user@ip>]"
         return 1
     fi
     _cfg_host="${positional[0]}"
 
     if [ "${#positional[@]}" -gt 1 ]; then
-        if [ "$_cfg_remote" -ne 1 ]; then
-            echo "  ✘  '${positional[1]}' is only valid with -r/--remote"
+        if [ "$_cfg_remote" -ne 1 ] && [ "$_cfg_fresh_install" -ne 1 ]; then
+            echo "  ✘  '${positional[1]}' is only valid with -r/--remote or --fresh-install"
             echo "      (config {build|update} -r <host> <user@ip>)"
             return 1
         fi
         _cfg_target="${positional[1]}"
-    elif [ "$_cfg_remote" -eq 1 ]; then
-        echo "  ✘  -r/--remote needs a target — usage: config {build|update} -r <host> <user@ip>"
+    elif [ "$_cfg_remote" -eq 1 ] || [ "$_cfg_fresh_install" -eq 1 ]; then
+        echo "  ✘  -r/--remote and --fresh-install need a target — usage: config {build|update} <-r|--fresh-install> <host> <user@ip>"
         return 1
     fi
 
     return 0
 }
 
-# Install <host> on a remote machine with nixos-anywhere (set via
-# _config_parse_args). Runs inside `nix develop` from the repo directory,
-# so nixos-anywhere is on PATH even outside the devShell and .#<host>
-# resolves. For hosts with diskoConfig = true, disko partitions/formats the
-# target disks from the host's disk-config.nix — this WIPES the target
-# disks. Generation pruning stays a local-machine concern and is skipped.
+# Remotely deploy <host> onto an existing NixOS system at <user@ip> with
+# nixos-rebuild over SSH. Builds the closure locally (on this machine),
+# copies it to the target, and switches. The target user needs SSH key
+# access and passwordless sudo (--use-remote-sudo). No local sudo, no
+# devShell needed. Generation pruning stays a local-machine concern and
+# is skipped.
+_config_deploy_remote() {
+    local host="$_cfg_host"
+    local target="$_cfg_target"
+    local start status elapsed
+
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo "  ⚙  Deploying ${host} to ${target} (remote)"
+    echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    echo ""
+    echo "  Target user must have passwordless sudo (--use-remote-sudo)."
+    echo ""
+
+    echo "  Building & switching ${target} over SSH..."
+    start=$SECONDS
+
+    nixos-rebuild switch --flake ~/config/nixos-flake/#"$host" \
+        --target-host "$target" --use-remote-sudo --show-trace
+    status=$?
+
+    elapsed=$((SECONDS - start))
+    echo ""
+    if [ $status -eq 0 ]; then
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "  ✔  ${host} deployed to ${target} in ${elapsed}s"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    else
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "  ✘  Remote deploy failed (exit ${status})"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    fi
+
+    return $status
+}
+
+# Fresh-install <host> on a remote machine with nixos-anywhere (selected
+# via --fresh-install in _config_parse_args). Runs inside `nix develop` from
+# the repo directory, so nixos-anywhere is on PATH even outside the devShell
+# and .#<host> resolves. For hosts with diskoConfig = true, disko
+# partitions/formats the target disks from the host's disk-config.nix — this
+# WIPES the target disks. Generation pruning stays a local-machine concern
+# and is skipped.
 #
 # Password auth: nixos-anywhere creates a temporary SSH key and prompts for
 # the target's password on every connection unless told otherwise. When
@@ -102,13 +188,13 @@ _config_parse_args() {
 # so sshpass feeds it non-interactively (nixos-anywhere quickstart §6).
 # Set it without leaving it in shell history, e.g.:
 #   read -rs SSHPASS && export SSHPASS
-_config_deploy_remote() {
+_config_fresh_install() {
     local host="$_cfg_host"
     local target="$_cfg_target"
     local start status elapsed
 
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-    echo "  ⚙  Installing ${host} on ${target} (nixos-anywhere)"
+    echo "  ⚙  Fresh-installing ${host} on ${target} (nixos-anywhere)"
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo ""
     echo "  ⚠  Full install — disko WIPES the target disks."
@@ -139,7 +225,7 @@ _config_deploy_remote() {
         echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     else
         echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-        echo "  ✘  Remote install failed (exit ${status})"
+        echo "  ✘  Fresh install failed (exit ${status})"
         echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     fi
 
@@ -150,12 +236,19 @@ _config_deploy_remote() {
 # Pass --no-prune (or -k) to keep every deployed generation instead of
 # pruning down to NIXOS_KEEP_GENERATIONS — useful when you want to preserve
 # rollback options (e.g. right after a recovery).
-# Pass -r/--remote plus a <user@ip> target to install the host on a remote
-# machine with nixos-anywhere instead of switching locally.
+# Pass -r/--remote plus a <user@ip> target to remotely deploy the host onto
+# an existing system there (nixos-rebuild over SSH).
+# Pass --fresh-install plus a <user@ip> target to wipe and fresh-install the
+# host on that machine with nixos-anywhere instead.
 _config_build() {
     _config_parse_args "$@" || return $?
     local host="$_cfg_host"
     local start
+
+    if [ "$_cfg_fresh_install" -eq 1 ]; then
+        _config_fresh_install
+        return $?
+    fi
 
     if [ "$_cfg_remote" -eq 1 ]; then
         _config_deploy_remote
@@ -226,9 +319,11 @@ _config_prune_generations() {
 }
 
 # Update flake inputs, then build and switch to the given host config.
-# With -r/--remote plus a <user@ip> target, re-runs the install on the
-# remote machine with nixos-anywhere instead — note this is a full
-# reinstall (disko WIPES the target disks), not an incremental switch.
+# With -r/--remote plus a <user@ip> target, remotely deploys the updated
+# config onto that machine (nixos-rebuild over SSH). With --fresh-install
+# plus a target, re-runs the full nixos-anywhere install instead — note this
+# is a full reinstall (disko WIPES the target disks), not an incremental
+# switch.
 _config_update() {
     _config_parse_args "$@" || return $?
     local host="$_cfg_host"
@@ -243,6 +338,11 @@ _config_update() {
         echo ""
         echo "  ✘  Flake update failed"
         return 1
+    fi
+
+    if [ "$_cfg_fresh_install" -eq 1 ]; then
+        _config_fresh_install
+        return $?
     fi
 
     if [ "$_cfg_remote" -eq 1 ]; then

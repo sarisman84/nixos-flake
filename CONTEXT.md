@@ -1,6 +1,6 @@
 # Context
 
-Domain vocabulary for this machine's tooling. Two areas: **local LLM serving** (how local models are served, swapped, and de-allocated; the `llm-agent` module) and **Unity tooling** (the CLI, Editor, and agent skills used to build Unity projects).
+Domain vocabulary for this machine's tooling. Three areas: **local LLM serving** (how local models are served, swapped, and de-allocated; the `llm-agent` module), **Unity tooling** (the CLI, Editor, and agent skills used to build Unity projects), and **system deployment** (how a host config reaches a machine).
 
 ## Language
 
@@ -126,6 +126,16 @@ _Avoid_: editor, the editor, installed editor
 **Unity skill**
 An agent skill from the official Unity skills collection that teaches the coding agent how to use the **Unity CLI** and drive a running Editor. It loads on demand when a Unity task matches its description.
 _Avoid_: skill, the plugin, unity integration
+
+### System deployment
+
+**remote deploy**
+Updating the configuration of a machine that already runs NixOS: a freshly built system is switched onto the target over SSH, in place. The target's disks and data are untouched.
+_Avoid_: remote install, reinstall, remote update, remote build
+
+**remote install**
+Provisioning NixOS fresh on a remote machine over SSH: the target disks are partitioned and formatted, destroying whatever they held. Only meaningful for machines that do not (yet) run a managed NixOS system.
+_Avoid_: remote deploy, deployment, upgrade
 
 ---
 

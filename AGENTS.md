@@ -92,11 +92,14 @@ These are defined in `user/spyro/modules/productivity/bash/commands.sh` (loaded 
 | Command | What it does |
 |---|---|
 | `config build two-b` | **Deploy** — `sudo nixos-rebuild switch --flake ~/config/nixos-flake/#two-b --show-trace` (needs password; sudo is run0-aliased) |
-| `config build -r two-b root@<ip>` | **Remote install** — `nixos-anywhere --flake .#two-b --target-host root@<ip>` (full install; disko WIPES the target disks) |
+| `config build -r two-b user@<ip>` | **Remote deploy** — `nixos-rebuild switch --target-host user@<ip> --use-remote-sudo`: builds locally, switches an *existing* remote system over SSH (target user needs passwordless sudo; no disk wipe) |
+| `config build --fresh-install two-b user@<ip>` | **Fresh install** — nixos-anywhere full install on `<user@ip>` (disko WIPES the target disks) |
 | `config update two-b` | `nix flake update` + deploy with `--upgrade` |
-| `config update -r two-b root@<ip>` | `nix flake update` + remote reinstall via nixos-anywhere |
+| `config update -r two-b user@<ip>` | `nix flake update` + remote deploy |
+| `config update --fresh-install two-b user@<ip>` | `nix flake update` + full nixos-anywhere reinstall (disks WIPED) |
 | `config clear` | GC + switch boot config |
-| `config` | Open the flake in VSCode |
+| `config edit` | Open the flake in VSCode |
+| `config --help` / `config -h` / bare `config` | Show all commands (config subcommands + other shortcuts) |
 | `check` | `git status` |
 | `commit -m "msg"` | `git add . && git commit -m` |
 | `push` / `pull --rebase` | Git push/pull |
@@ -136,7 +139,9 @@ Hosts that want disko-driven installs set `diskoConfig = true` (config at `machi
 nix develop -c nixos-anywhere --flake .#sp-nixos-lab --target-host root@<ip>
 ```
 
-The interactive `config build -r <host> <user@ip>` / `config update -r <host> <user@ip>` commands wrap exactly this invocation (via `nix develop -c` from the repo dir), so they also work outside the devShell. Both are full installs — disko wipes the target disks. For password-auth targets (no SSH key on the installer yet), `export SSHPASS` first (e.g. `read -rs SSHPASS && export SSHPASS` to keep it out of history) — the commands detect `SSHPASS` and pass nixos-anywhere `--env-password`.
+The interactive `config build --fresh-install <host> <user@ip>` / `config update --fresh-install <host> <user@ip>` commands wrap exactly this invocation (via `nix develop -c` from the repo dir), so they also work outside the devShell. Both are full installs — disko wipes the target disks. For password-auth targets (no SSH key on the installer yet), `export SSHPASS` first (e.g. `read -rs SSHPASS && export SSHPASS` to keep it out of history) — the commands detect `SSHPASS` and pass nixos-anywhere `--env-password`.
+
+**Deploy vs. fresh install:** `-r/--remote` does NOT install anything — it remotely *deploys* onto a system that already runs NixOS: `nixos-rebuild switch --flake .#<host> --target-host <user@ip> --use-remote-sudo` (closure built locally, switched over SSH; the target user needs SSH key access + passwordless sudo). The destructive nixos-anywhere path lives only behind `--fresh-install`. `-r` and `--fresh-install` are mutually exclusive. Generation pruning stays local-only and is skipped for both remote paths.
 
 ### DevShell
 
