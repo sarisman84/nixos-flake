@@ -36,6 +36,7 @@ in
       rusty-path-of-building
       #(callPackage ./modrinth-patched.nix { inherit pkgs; })
       prismlauncher
+      modrinth-app
       jre
       crossmacro
       heroic
