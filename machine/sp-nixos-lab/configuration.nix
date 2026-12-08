@@ -72,6 +72,7 @@
     map lib.lowPrio [
       # Important Stuff
       docker
+      docker-compose
       curl
       git
 
