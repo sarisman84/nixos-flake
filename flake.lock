@@ -448,11 +448,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795166440,
-        "narHash": "sha256-fyUOX4SZNYCAFP0HH8rH8hKodtjkkl80GQLUV9OQNKI=",
+        "lastModified": 1796665186,
+        "narHash": "sha256-M0/JSKAbQheVUhExkemwup4K7n7AY0hyv3I5qLGULJY=",
         "owner": "sarisman84",
         "repo": "penpot-mcp-nix",
-        "rev": "48b4f2827bc3ad6a13b0a298f6f9ae7dcfb80809",
+        "rev": "b9dc6644d748e3ddb6a8a5a1e9229fd3d668ddaa",
         "type": "github"
       },
       "original": {
