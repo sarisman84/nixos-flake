@@ -5,6 +5,11 @@
     enableDefaultConfig = false;
   };
 
+  # Wrap `ssh` so remote hosts get the xterm-kitty terminfo entry on connect
+  # (kitty FAQ: "Copying terminfo files manually"). types.lines merges this
+  # with the bash module's initExtra.
+  programs.bash.initExtra = builtins.readFile ./terminfo-sync.sh;
+
   home.file = {
     # home-manager wrongly thinks it doesn't manage (and thus shouldn't clobber) this file due to the activation script
     ".ssh/config".force = true;
