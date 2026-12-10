@@ -34,9 +34,7 @@ in
       protontricks
       wine-staging
       rusty-path-of-building
-      #(callPackage ./modrinth-patched.nix { inherit pkgs; })
       prismlauncher
-      modrinth-app
       jre
       crossmacro
       heroic
@@ -48,6 +46,7 @@ in
   };
 
   services.flatpak.packages = [
+    "com.modrinth.ModrinthApp"
     "community.pathofbuilding.PathOfBuilding"
     "sh.ppy.osu"
   ];
