@@ -8,6 +8,7 @@
   imports = [
     ./locale.nix
     ./networking.nix
+    ./dns.nix # dnsmasq (*.lab.internal) + avahi (mDNS); see file header
     ./containers # declarative docker-compose stacks (services.labStacks)
     ./containers/stacks.nix # the actual stack declarations
   ];
