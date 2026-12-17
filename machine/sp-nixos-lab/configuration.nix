@@ -9,6 +9,8 @@
     ./locale.nix
     ./networking.nix
     ./dns.nix # dnsmasq (*.lab.internal) + avahi (mDNS); see file header
+    ./caddy.nix # reverse proxy for the container stacks
+    ./samba.nix # /mnt/delta share + KDE/Network discovery
     ./containers # declarative docker-compose stacks (services.labStacks)
     ./containers/stacks.nix # the actual stack declarations
   ];
