@@ -34,6 +34,7 @@ in
       protontricks
       wine-staging
       rusty-path-of-building
+      awakened-poe-trade
       prismlauncher
       jre
       crossmacro
