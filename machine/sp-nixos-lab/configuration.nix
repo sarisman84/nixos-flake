@@ -8,6 +8,8 @@
   imports = [
     ./locale.nix
     ./networking.nix
+    ./containers # declarative docker-compose stacks (services.labStacks)
+    ./containers/stacks.nix # the actual stack declarations
   ];
 
   # NOTE: no hardware-configuration.nix — this host is disko-managed
