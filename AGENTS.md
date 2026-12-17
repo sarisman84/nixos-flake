@@ -32,6 +32,10 @@ machine/                   # one directory per host
     host.nix               #   disko-managed install target (diskoConfig = true)
     configuration.nix, locale.nix, networking.nix
     disk-config.nix        #   disko layout: nvme0n1 = 1G ESP (/boot) + ext4 root; sda = ext4 /mnt/delta
+    dns.nix                #   dnsmasq (*.lab.internal wildcard) + avahi + resolved self-delegation
+    caddy.nix              #   reverse proxy for the lab's container stacks (tls internal)
+    samba.nix              #   /mnt/delta share + WS-Discovery
+    containers/            #   declarative docker-compose stacks (services.labStacks): default.nix = module, stacks.nix = declarations
 user/
   spyro/
     user.nix               # per-user metadata attrset (groups, isNormalUser, isAdmin, homeDirectory)
@@ -41,7 +45,7 @@ desktop-env/kde-plasma/    # Desktop environment module
 shared/
   modules/                 # Shared NixOS modules (nvidia.nix, general.nix)
   configs/                 # mkHost assembler (host-config.nix), user wiring (user-config.nix), nixpkgs config (pkgs-config.nix)
-docs/adr/                  # Architecture decision records
+docs/                      # guides (sp-nixos-lab.md, lab-kde-smb.md), ADRs (adr/), research notes (research/)
 AGENTS.md                  # this file
 ```
 
@@ -65,6 +69,7 @@ AGENTS.md                  # this file
 - Add a host → `machine/<name>/` directory (host.nix + configuration.nix + siblings) + one `mkHost` entry in `flake.nix` (required: `name`, `userConfig`). For nixos-anywhere installs, set `diskoConfig = true` in host.nix and add `disk-config.nix`; don't import `hardware-configuration.nix` there.
 - `pkgs` = nixos-unstable; `pkgsStable` = nixos-26.05.
 - Never commit `env/*.env` (gitignored; holds API keys).
+- Add a lab container stack → declare it in `machine/sp-nixos-lab/containers/stacks.nix` (loopback-only ports, named/absolute volumes, no secrets) + add the Caddy vhost in `machine/sp-nixos-lab/caddy.nix`. Stacks auto-start on boot and are re-applied on every deploy — semantics in `machine/sp-nixos-lab/containers/default.nix`, overview in `docs/sp-nixos-lab.md`.
 
 ## Version Control
 
@@ -163,3 +168,4 @@ Packages available: `nix`, `git`, `alejandra`, `shellcheck`, `jq`, `nixos-anywhe
 - OpenCode settings, including MCP servers, are user-managed in `~/.config/opencode/`.
 - `AGENTS.md` (the persistent agent instructions) is flake-managed: source is `user/spyro/modules/productivity/llm-agent/AGENTS.md`, deployed to `~/.config/opencode/AGENTS.md`. Edit the source in the flake, not the deployed copy. Note: `nix flake check` evaluates from a git-derived store path, so **untracked** files won't appear there — commit (or at least `git add`) before checking.
 - The module order in `flake.nix`'s `nixosConfigurations.two-b` is load-bearing: folding `desktop-env`/`shared/modules`/`user/spyro/system` into `configuration.nix`'s imports reorders module evaluation and changes derivations even though the package set stays identical. See `docs/adr/0004`.
+- sp-nixos-lab services: the `lab.internal` DNS zone, the lab's DHCP address, and two-b's resolver delegate must stay in sync — `labIPv4` in `machine/sp-nixos-lab/dns.nix` and `DNS=` in `machine/two-b/networking.nix` (both currently `192.168.10.157`; the lab itself is DHCP, so the router needs a reservation). Docker's published ports bypass the host firewall via DNAT — that's why lab stacks bind to `127.0.0.1` and Caddy fronts them. Samba passwords are out-of-band (`smbpasswd -a spyro` on the lab). Full guide: `docs/sp-nixos-lab.md`.

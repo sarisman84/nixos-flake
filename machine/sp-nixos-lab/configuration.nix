@@ -8,6 +8,11 @@
   imports = [
     ./locale.nix
     ./networking.nix
+    ./dns.nix # dnsmasq (*.lab.internal) + avahi (mDNS); see file header
+    ./caddy.nix # reverse proxy for the container stacks
+    ./samba.nix # /mnt/delta share + KDE/Network discovery
+    ./containers # declarative docker-compose stacks (services.labStacks)
+    ./containers/stacks.nix # the actual stack declarations
   ];
 
   # NOTE: no hardware-configuration.nix — this host is disko-managed
@@ -57,15 +62,22 @@
   # OpenSSH
   services.openssh.enable = true;
   services.openssh.settings.PermitRootLogin = "yes";
-  # TODO: this host has no user accounts yet and root is password-locked, so
-  # after the first install the only way in is the physical console. Before
-  # relying on remote access, either uncomment and fill in a root SSH key,
-  # or wire in a user via getUserConfig in flake.nix.
+  # Remote access: root via the SSH key below, and spyro via getUserConfig in
+  # flake.nix (NixOS user declaration + docker/wheel groups; the workstation
+  # module trees are dropped for this headless host — see the overrides there).
   users.users.root.initialPassword = "changeme";
   users.users.root.openssh.authorizedKeys.keys = [
     #   "ssh-ed25519 AAAA... change-me"
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJiL1oaePV9jssKnTf/jKrFcQJ6c7KtnOxwgVpwocypZ spyro-nixos-homelab"
   ];
+
+  # Docker daemon. The docker/docker-compose packages below are just the
+  # CLIs; the daemon normally comes from spyro's system module tree
+  # (user/spyro/system/modules/productivity/default.nix), but this host drops
+  # that tree via the flake.nix user overrides — so enable it here. spyro is
+  # in the docker group (user/spyro/user.nix), so the socket works without
+  # sudo once he logs in after this deploy.
+  virtualisation.docker.enable = true;
 
   environment.systemPackages =
     with pkgs;
