@@ -1,0 +1,117 @@
+# sp-nixos-lab — local DNS, reverse proxy, container stacks, file share
+
+Headless homelab host (`x86_64-linux`, DHCP on `192.168.10.0/24`, disko-managed,
+NIC `eno2`). This page covers the lab networking/storage stack: dnsmasq +
+Caddy for `*.lab.internal` names, declarative docker-compose stacks, and the
+Samba share on `/mnt/delta`.
+
+## Layout
+
+| Concern | File |
+|---|---|
+| DNS (dnsmasq + avahi + self-delegation) | `machine/sp-nixos-lab/dns.nix` |
+| Reverse proxy (Caddy, `tls internal`) | `machine/sp-nixos-lab/caddy.nix` |
+| File share (Samba + WS-Discovery) | `machine/sp-nixos-lab/samba.nix` |
+| Container stacks — module semantics | `machine/sp-nixos-lab/containers/default.nix` |
+| Container stacks — declarations | `machine/sp-nixos-lab/containers/stacks.nix` |
+| Client split DNS (two-b side) | `machine/two-b/networking.nix` |
+
+## Naming
+
+- `*.lab.internal` → the lab. dnsmasq answers the whole zone with a wildcard
+  (`address=/lab.internal/192.168.10.157`); Caddy then routes per service by
+  Host header. TLS uses Caddy's internal CA.
+- `sp-nixos-lab.local` → mDNS (avahi); works on the LAN with no DNS setup.
+  Note: this nixpkgs' avahi module defaults to publishing **off**
+  (`settings.publish.disable-publishing = true`), so `dns.nix` enables it
+  explicitly and pins `allow-interfaces` to `eno2` — otherwise `publish-addresses`
+  also registers the docker bridge IPs (172.17/172.18) and clients can be
+  handed an unreachable container address.
+  Clients need inbound UDP 5353 open in their firewall (mDNS replies are
+  unicast and don't match the conntrack entry of the multicast query that
+  elicited them) — two-b does this in `machine/two-b/networking.nix`.
+- Clients resolve `lab.internal` through a systemd-resolved **dns-delegate**
+  (`services.resolved.dnsDelegates.lab`), so only that zone goes to the lab —
+  all other DNS keeps using the router. The delegate's domain must carry the
+  `~` prefix (route-only); without it the zone becomes a search suffix that
+  gets appended to every unresolved name.
+
+## Prerequisite: stable lab address
+
+The lab takes its address via DHCP. **Create a DHCP reservation on the router**
+for the lab's NIC so it keeps `192.168.10.157` forever. If the address ever
+changes, update in lockstep: `labIPv4` in `machine/sp-nixos-lab/dns.nix` and
+the delegate `DNS=` in `machine/two-b/networking.nix`.
+
+## Deploy
+
+```bash
+config build sp-nixos-lab
+```
+
+First deploy: the `docker-stack-dockhand` unit adopts the manually deployed
+Dockhand container (same compose project + volume names → state in the
+`dockhand_dockhand_data` volume is preserved; the published port moves to
+`127.0.0.1:3000` because Caddy now fronts it). The old
+`/home/spyro/containers/dockhand` directory on the lab becomes unused and can
+be deleted afterwards.
+
+## Post-deploy one-time steps
+
+1. **Samba password** for spyro (Samba's TDB is not Nix-managed):
+
+   ```bash
+   ssh root@sp-nixos-lab 'smbpasswd -a spyro'
+   ```
+
+2. **Trust Caddy's internal CA** from two-b (browsers warn on
+   `https://*.lab.internal` until then). The CA root is generated on the lab's
+   first Caddy start; copy it into the flake and enable it:
+
+   ```bash
+   scp root@sp-nixos-lab:/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt \
+       machine/two-b/caddy-root-ca.crt
+   ```
+
+   then add to `machine/two-b/configuration.nix`:
+
+   ```nix
+   security.pki.certificateFiles = [ ./caddy-root-ca.crt ];
+   ```
+
+   and rebuild two-b. (The root cert is public material; the private key
+   stays on the lab.)
+
+3. **Verify** from two-b:
+
+   ```bash
+   resolvectl query dockhand.lab.internal   # -> 192.168.10.157
+   ping -c1 sp-nixos-lab.local              # mDNS
+   curl -Ik https://dockhand.lab.internal   # -k until the CA is trusted
+   ```
+
+## Adding a container stack
+
+1. Declare it in `machine/sp-nixos-lab/containers/stacks.nix` (template in the
+   file): publish ports on `127.0.0.1` only, named/absolute volume paths, no
+   secrets (the Nix store is world-readable).
+2. Add the matching Caddy vhost in `machine/sp-nixos-lab/caddy.nix`.
+3. `config build sp-nixos-lab` — the stack is applied by a systemd oneshot
+   (`docker compose up -d --remove-orphans`) on deploy and on every boot;
+   changing the stack's Nix expression re-applies it on the next deploy
+   (unchanged stacks are not touched).
+4. Optional: adopt/manage the container in Dockhand's UI — flake-deployed
+   containers carry the normal compose labels, and Dockhand can adopt them.
+
+## Firewall notes
+
+The lab's firewall drops inbound by default. Docker's published ports bypass
+it via DNAT/FORWARD — which is exactly why stacks bind to `127.0.0.1` and only
+host services are opened explicitly: Caddy 80/443 (`openFirewall`), dnsmasq 53
+(`networking.firewall.allowed*Ports` in `dns.nix`), Samba 139/445 + 137/138
+udp, WS-Discovery 3702/udp, avahi 5353/udp (all `openFirewall`).
+
+## Research background
+
+Why this stack (dnsmasq + Caddy + systemd-on-top-of-compose) and not the
+alternatives — see `docs/research/lab-local-dns-and-containers.md`.
