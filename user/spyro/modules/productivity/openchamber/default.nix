@@ -23,10 +23,10 @@ let
 in
 {
   # OpenChamber: web UI / server for OpenCode sessions. The package bundles
-  # its own pinned OpenCode CLI (2.x; OpenChamber requires >= 2.0.20, newer
-  # than nixpkgs' 1.x line), so it is self-contained. The module installs the
-  # package, seeds user-writable settings, and adds a desktop shortcut for
-  # the web UI (the URL must match the service port below).
+  # its own pinned OpenCode CLI (OpenChamber requires >= 2.0.20), so it is
+  # self-contained. The module installs the package, seeds user-writable
+  # settings, and adds a desktop shortcut for the web UI (the URL must match
+  # the service port below).
   imports = [ inputs.openchamber.homeManagerModules.default ];
 
   programs.openchamber = {
