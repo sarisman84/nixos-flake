@@ -28,6 +28,7 @@
       docker
       docker-compose
       docker-compose-language-service
+      aseprite
     ];
   };
 }
