@@ -5,11 +5,11 @@
 }:
 
 let
-  version = "0.50.1";
+  version = "0.68.9";
 
   src = pkgs.fetchurl {
     url = "https://github.com/Anisurge/App/releases/download/v${version}/Mizuki-linux-amd64-portable.zip";
-    sha256 = "sha256-EkV70KpDTcQpM//I3c4hrjroWZWBloOU7KWvXfveTu8=";
+    sha256 = "sha256-/mMli2L80mTxu98GJ4mWcVt4nF09s5Ma9c+Qwl0G8Po=";
   };
 
   # System libraries the bundled mpv and JBR resolve at runtime
