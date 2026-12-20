@@ -103,6 +103,20 @@ be deleted afterwards.
 4. Optional: adopt/manage the container in Dockhand's UI — flake-deployed
    containers carry the normal compose labels, and Dockhand can adopt them.
 
+**Pre-deploy prerequisite for the `homarr` stack:** Homarr requires
+`SECRET_ENCRYPTION_KEY`, which the stack reads from `/var/lib/homarr/encryption-key`
+on the lab (root-owned, out-of-band — like the Samba password — because the
+stack's Nix store path must not contain the secret). Create it on the lab
+before the first deploy, or the container crash-loops:
+
+```bash
+ssh root@<lab> 'install -d -m 700 /var/lib/homarr && umask 077 && head -c 32 /dev/urandom | od -An -tx1 | tr -d " \n" > /var/lib/homarr/encryption-key'
+```
+
+(The lab's minimal config has no `openssl`; `od`/`tr` come from coreutils,
+which is always present. The result is a 64-char hex string — check with
+`wc -c < /var/lib/homarr/encryption-key` → `64`.)
+
 ## Firewall notes
 
 The lab's firewall drops inbound by default. Docker's published ports bypass
