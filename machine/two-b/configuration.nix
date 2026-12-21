@@ -44,6 +44,10 @@
   # Enable CUPS to print documents.
   services.printing.enable = true;
 
+  # reMarkable Paper Pro drawing tablet bridge (module lives in the spyro
+  # user tree: user/spyro/system/modules/productivity/remarkable-tablet.nix).
+  services.remarkable-tablet.enable = true;
+
   environment.variables.EDITOR = "vim";
   programs.mtr.enable = true;
 
