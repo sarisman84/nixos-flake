@@ -15,6 +15,7 @@
            p7zip
            rar
            blender
+           krita
         ];
     };
 }
