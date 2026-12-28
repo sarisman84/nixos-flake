@@ -164,13 +164,34 @@
 
   # Cloudflare Tunnel token (services.labStacks.cloudflared in
   # containers/stacks.nix): root-owned and out of the Nix store, following
-  # the homarr encryption-key convention. Created empty at boot; the stack's
-  # wrapper waits for it to be non-empty, so deploying before the token is
-  # pasted idles instead of crash-looping. Content survives switches.
+  # the homarr encryption-key convention. Created empty at boot; content
+  # survives switches. The ExecStartPre below gates the stack unit on it.
   systemd.tmpfiles.rules = [
     "d /var/lib/cloudflared 0700 root root -"
     "f /var/lib/cloudflared/tunnel-token 0600 root root -"
   ];
+
+  # Gate the cloudflared stack on its out-of-band secret: the unit stays
+  # "activating" until /var/lib/cloudflared/tunnel-token has content, then
+  # converts the raw token to the TUNNEL_TOKEN= env file the compose service
+  # injects — the cloudflared image is scratch-based (no shell), so nothing
+  # inside the container can read or poll the file itself. The generated
+  # unit caps the start phase at 10min (first-run image pulls), which would
+  # fail the unit if the token is pasted later than that; the wait must
+  # outlive the cap. /run is tmpfs, so the env file is regenerated on every
+  # unit start.
+  systemd.services.docker-stack-cloudflared.serviceConfig = {
+    TimeoutStartSec = lib.mkForce "infinity";
+    ExecStartPre = [
+      (pkgs.writeShellScript "cloudflared-token-env" ''
+        until [ -s /var/lib/cloudflared/tunnel-token ]; do sleep 5; done
+        install -d -m 755 /run/cloudflared
+        umask 077
+        printf 'TUNNEL_TOKEN=%s\n' "$(cat /var/lib/cloudflared/tunnel-token)" \
+          > /run/cloudflared/tunnel.env
+      '')
+    ];
+  };
 
   environment.systemPackages =
     with pkgs;

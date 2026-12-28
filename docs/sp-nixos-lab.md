@@ -68,8 +68,11 @@ One-time setup before the first public publish:
    ```bash
    # paste the token, then Ctrl-D
    install -m 600 /dev/stdin /var/lib/cloudflared/tunnel-token
-   systemctl restart docker-stack-cloudflared
    ```
+
+   The stack unit sits in `activating` until this file has content, then
+   starts the container — no restart needed. Rotating the token later:
+   rewrite the file, then `systemctl restart docker-stack-cloudflared`.
 
    In the tunnel's *Public hostname* tab add `create-smp.spyridon-passas.com`
    → type `HTTP`, URL `http://127.0.0.1:80`. The zone's nameservers are

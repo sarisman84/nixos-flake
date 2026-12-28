@@ -95,11 +95,17 @@
     #
     # Remote-managed tunnel: the ingress (public hostname -> origin) lives in
     # the Cloudflare dashboard, not here. The tunnel token is the secret:
-    # root-owned out-of-band file bind-mounted like homarr's encryption key
-    # (stacks convention: nothing secret in the store); the wrapper waits for
-    # it so a deploy before the token is pasted idles instead of crash-looping.
-    # One-time setup on the lab (the file exists, 0600 root, via tmpfiles):
+    # root-owned out-of-band file, same convention as homarr's encryption key
+    # (stacks rule: nothing secret in the store). The image is scratch-based
+    # — no shell — so the container cannot read or poll the file itself: the
+    # unit's ExecStartPre (configuration.nix) waits for the token, converts
+    # it to a TUNNEL_TOKEN= env file under /run, and only then does compose
+    # create the container with it injected. Until the token is pasted the
+    # unit stays "activating" instead of crash-looping; paste it and the
+    # stack connects within seconds, no restart. One-time setup on the lab
+    # (the file exists, 0600 root, via tmpfiles):
     #   install -m 600 /dev/stdin /var/lib/cloudflared/tunnel-token
+    # Rotating the token later: rewrite that file, then
     #   systemctl restart docker-stack-cloudflared
     cloudflared = {
       compose.services.cloudflared = {
@@ -107,12 +113,13 @@
         container_name = "cloudflared";
         restart = "unless-stopped";
         network_mode = "host";
-        volumes = ["/var/lib/cloudflared/tunnel-token:/run/secrets/cloudflared-token:ro"];
-        command = [
-          "sh"
-          "-c"
-          "until [ -f /run/secrets/cloudflared-token ] && [ -s /run/secrets/cloudflared-token ]; do sleep 5; done; export TUNNEL_TOKEN=\"$(cat /run/secrets/cloudflared-token)\"; exec cloudflared tunnel --no-autoupdate run"
-        ];
+        # TUNNEL_TOKEN injected from the env file the unit's ExecStartPre
+        # derives from /var/lib/cloudflared/tunnel-token (see configuration.nix
+        # and the header comment). The image's own entrypoint is cloudflared,
+        # so `command` holds only the tunnel arguments — overriding the
+        # entrypoint with a shell would fail (scratch image, no /bin/sh).
+        env_file = ["/run/cloudflared/tunnel.env"];
+        command = ["tunnel" "--no-autoupdate" "run"];
       };
     };
 
