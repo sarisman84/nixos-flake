@@ -34,6 +34,7 @@ in
       protontricks
       wine-staging
       rusty-path-of-building
+      (pkgs.callPackage ./exiled-exchange-2.nix {})
       #awakened-poe-trade
       prismlauncher
       jre
