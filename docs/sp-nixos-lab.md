@@ -1,9 +1,9 @@
-# sp-nixos-lab — local DNS, reverse proxy, container stacks, file share
+# sp-nixos-lab — local DNS, reverse proxy, container stacks, file share, pack host
 
 Headless homelab host (`x86_64-linux`, DHCP on `192.168.10.0/24`, disko-managed,
 NIC `eno2`). This page covers the lab networking/storage stack: dnsmasq +
-Caddy for `*.lab.internal` names, declarative docker-compose stacks, and the
-Samba share on `/mnt/delta`.
+Caddy for `*.lab.internal` names, declarative docker-compose stacks, the
+Samba share on `/mnt/delta`, and the public Create SMP pack host.
 
 ## Layout
 
@@ -14,6 +14,7 @@ Samba share on `/mnt/delta`.
 | File share (Samba + WS-Discovery) | `machine/sp-nixos-lab/samba.nix` |
 | Container stacks — module semantics | `machine/sp-nixos-lab/containers/default.nix` |
 | Container stacks — declarations | `machine/sp-nixos-lab/containers/stacks.nix` |
+| GitHub Actions runner (pack publishing) | `machine/sp-nixos-lab/configuration.nix` |
 | Client split DNS (two-b side) | `machine/two-b/networking.nix` |
 
 ## Naming
@@ -35,6 +36,45 @@ Samba share on `/mnt/delta`.
   all other DNS keeps using the router. The delegate's domain must carry the
   `~` prefix (route-only); without it the zone becomes a search suffix that
   gets appended to every unresolved name.
+
+## Public pack host (Create SMP)
+
+`https://create-smp.spyridon-passas.com` serves the Create SMP modpack
+snapshots straight from the filesystem — Caddy vhost in `caddy.nix`, root
+`/srv/pack-host` (created via tmpfiles), written by a self-hosted GitHub
+Actions runner (`services.github-runners.create-smp` in `configuration.nix`,
+official nixpkgs module + package, label `create-smp`) from the private
+create-smp repo's publish/rollback workflows. Unlike everything else on this
+host it is **not** on `lab.internal` and uses public Let's Encrypt
+certificates (Caddy's default ACME — no `tls` directive on that vhost).
+
+One-time setup before the first public publish:
+
+1. **Router**: port-forward TCP 80/443 to this host (DHCP reservation for
+   `192.168.10.157` — see above), and fix the router's WAN-side 443
+   responder, which currently answers with the router's own certificate
+   (that would break the ACME challenge).
+2. **Runner registration**: GitHub → create-smp repo → Settings → Actions →
+   Runners → new self-hosted runner; then on the lab:
+
+   ```bash
+   install -d -m 700 /var/lib/github-runner
+   # paste the registration token, then Ctrl-D
+   install -m 600 /dev/stdin /var/lib/github-runner/registration-token
+   systemctl restart github-runner-create-smp
+   ```
+
+   **Keep the token file in place** — the module re-registers (purging state)
+   whenever the configuration or the token file's content changes, and
+   re-registration with an expired registration token fails. Put a fresh
+   token into the same file before any change that could trigger that.
+   Full publishing/rollback runbook: create-smp repo, `docs/pack-host.md`.
+
+Operations: `systemctl status|restart github-runner-create-smp`, the runner
+logs under `/var/log/github-runner/create-smp`, the promotion history is
+`/srv/pack-host/promotion-log.txt`. The runner package is pinned by nixpkgs
+and the module passes `--disableupdate`, so upstream self-updates never
+apply — the version moves with `nix flake update`.
 
 ## Prerequisite: stable lab address
 

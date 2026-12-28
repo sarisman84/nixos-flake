@@ -79,6 +79,79 @@
   # sudo once he logs in after this deploy.
   virtualisation.docker.enable = true;
 
+  # Self-hosted GitHub Actions runner that publishes the Create SMP modpack
+  # to the public pack host (/srv/pack-host, served by the caddy.nix vhost —
+  # https://create-smp.spyridon-passas.com). Official nixpkgs runner package
+  # + module (nixos/modules/services/continuous-integration/github-runners).
+  # Runs as root: the publish workflows build with `nix shell` and check out
+  # with git; this lab is a single-purpose host.
+  #
+  # One-time setup — the registration token is a root-owned out-of-band file
+  # (same convention as the homarr encryption key: no secrets in the Nix
+  # store), kept OUTSIDE the module-managed state dir
+  # (/var/lib/github-runner/create-smp), which the module purges whenever the
+  # configuration changes:
+  #
+  #   1. GitHub → repo Settings → Actions → Runners → New self-hosted
+  #      runner; copy the registration token.
+  #   2. On the lab:
+  #        install -d -m 700 /var/lib/github-runner
+  #        install -m 600 /dev/stdin /var/lib/github-runner/registration-token
+  #        systemctl restart github-runner-create-smp
+  #
+  # The token file must STAY in place afterwards. The module re-registers
+  # (purging state) when the config or the token file's content changes, and
+  # re-registration with an expired registration token fails — so before any
+  # change that could trigger re-registration (labels, url, token content),
+  # drop a fresh token into the same file. A classic/fine-grained PAT would
+  # make re-registration durable instead (see the module's `tokenFile`
+  # option); the registration token is the simpler one-time setup.
+  services.github-runners.create-smp = {
+    enable = true;
+    url = "https://github.com/CthulhuCabinet/create-smp";
+    tokenFile = "/var/lib/github-runner/registration-token";
+    extraLabels = [ "create-smp" ];
+    # The runner registers as the hostname; re-registration (config change)
+    # must replace that existing registration instead of failing on it.
+    replace = true;
+    user = "root"; # explicit — jobs need the nix daemon (and the docker socket)
+
+    # HOME (the work dir) is wiped on every service start, so toolchain
+    # caches must live outside it: keep the Go caches persistent (the publish
+    # workflow builds packwiz with `go install`).
+    extraEnvironment = {
+      GOCACHE = "/var/cache/github-runner";
+      GOPATH = "/var/lib/github-runner-go";
+      XDG_CACHE_HOME = "/var/cache/github-runner";
+    };
+
+    # The service PATH already carries bash/coreutils/git/gnutar/gzip/nix;
+    # the pack scripts (create-smp repo, scripts/pack-host.sh) and workflows
+    # additionally need these. `go` builds the pinned packwiz in the publish
+    # workflow (`go install …@<commit>`) — with GOCACHE/GOPATH above it is a
+    # one-time compile, and the workflow needs no nix registry access.
+    extraPackages = with pkgs; [
+      go
+      gnused
+      gnugrep
+      gawk
+      findutils
+      diffutils
+      which
+      curl
+    ];
+
+    # Module default for persistent runners is Restart = "no" (a failed
+    # registration usually needs a human); on this single-purpose host a
+    # crashed listener should come back on its own instead of silently
+    # blocking the next publish. mkForce: the module's own definition is
+    # unconditional, so the override has to win by priority.
+    serviceOverrides = {
+      Restart = lib.mkForce "on-failure";
+      RestartSec = "30s";
+    };
+  };
+
   environment.systemPackages =
     with pkgs;
     map lib.lowPrio [

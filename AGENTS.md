@@ -33,7 +33,7 @@ machine/                   # one directory per host
     configuration.nix, locale.nix, networking.nix
     disk-config.nix        #   disko layout: nvme0n1 = 1G ESP (/boot) + ext4 root; sda = ext4 /mnt/delta
     dns.nix                #   dnsmasq (*.lab.internal wildcard) + avahi + resolved self-delegation
-    caddy.nix              #   reverse proxy for the lab's container stacks (tls internal)
+    caddy.nix              #   reverse proxy for the lab's container stacks (tls internal) + public pack-host vhost
     samba.nix              #   /mnt/delta share + WS-Discovery
     containers/            #   declarative docker-compose stacks (services.labStacks): default.nix = module, stacks.nix = declarations
 user/
