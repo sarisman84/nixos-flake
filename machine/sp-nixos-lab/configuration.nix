@@ -152,6 +152,16 @@
     };
   };
 
+  # Host firewall: OFF — the posture the running system actually has:
+  # firewall.service is active but installs no rules (empty nft ruleset;
+  # verified on the host). The lab sits on a trusted LAN; WAN filtering is
+  # the router's job, and docker's published ports reach containers via
+  # DNAT. Stating it explicitly keeps a deploy from flipping the NixOS
+  # default (ON) silently and starting to filter mid-verification. The
+  # allowlist declarations in the modules (ssh 22, dnsmasq 53, caddy 80/443,
+  # samba 139/445, wsdd, avahi) stay ready for a deliberate re-enablement.
+  networking.firewall.enable = false;
+
   environment.systemPackages =
     with pkgs;
     map lib.lowPrio [
