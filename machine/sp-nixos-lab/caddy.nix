@@ -9,12 +9,14 @@
 # One vhost is public instead of lab.internal: the Create SMP pack host
 # (create-smp.spyridon-passas.com), served straight from the filesystem —
 # no container behind it. Real DNS (Squarespace) → router port-forward of
-# TCP 80/443 → this host; with no `tls` directive Caddy uses its default
-# public ACME (Let's Encrypt). Prerequisites on the router side: the
-# port-forward AND fixing the router's own WAN-side 443 responder (it
-# currently answers with the router's certificate, which would break the
-# ACME TLS-ALPN challenge). Until then Caddy logs ACME errors and keeps
-# retrying.
+# TCP 80 → this host 80; the router's WAN-side HTTPS management cannot be
+# disabled (this firmware build has no toggle for it) and its WAN firewall
+# drops inbound 443 — verified from outside: WAN 443 times out while WAN 80
+# connects. The public HTTPS path is therefore router WAN 8443 → this host
+# 443; WAN 80 carries ACME HTTP-01. The vhost below pins
+# `acme_challenges http` for the same reason: a TLS-ALPN-01 attempt would
+# never reach Caddy while the router owns WAN 443. Public URLs carry :8443
+# (create-smp repo docs).
 #
 # Adding a service: declare the stack in containers/stacks.nix (publishing on
 # 127.0.0.1:<port>), add a vhost here, and make sure dnsmasq's wildcard covers
@@ -66,6 +68,10 @@ in {
         root * /srv/pack-host
         encode zstd gzip
         file_server
+        # WAN 443 belongs to the router's WAN-side management (no toggle in
+        # this firmware build); HTTP-01 over the port-80 forward is the only
+        # ACME challenge that can reach this host. See header comment.
+        acme_challenges http
       '';
     };
   };

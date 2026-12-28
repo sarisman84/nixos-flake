@@ -39,21 +39,26 @@ Samba share on `/mnt/delta`, and the public Create SMP pack host.
 
 ## Public pack host (Create SMP)
 
-`https://create-smp.spyridon-passas.com` serves the Create SMP modpack
+`https://create-smp.spyridon-passas.com:8443` serves the Create SMP modpack
 snapshots straight from the filesystem — Caddy vhost in `caddy.nix`, root
 `/srv/pack-host` (created via tmpfiles), written by a self-hosted GitHub
 Actions runner (`services.github-runners.create-smp` in `configuration.nix`,
 official nixpkgs module + package, label `create-smp`) from the private
 create-smp repo's publish/rollback workflows. Unlike everything else on this
 host it is **not** on `lab.internal` and uses public Let's Encrypt
-certificates (Caddy's default ACME — no `tls` directive on that vhost).
+certificates. The `:8443` is a router workaround, not a preference: the
+router's WAN-side HTTPS management cannot be disabled on this firmware build
+and its WAN firewall drops inbound 443, so WAN 443 stays with the router and
+the public HTTPS path is WAN 8443 → this host 443. Caddy therefore pins
+`acme_challenges http` — HTTP-01 over the port-80 forward is the only ACME
+challenge that can reach this host.
 
 One-time setup before the first public publish:
 
-1. **Router**: port-forward TCP 80/443 to this host (DHCP reservation for
-   `192.168.10.157` — see above), and fix the router's WAN-side 443
-   responder, which currently answers with the router's own certificate
-   (that would break the ACME challenge).
+1. **Router**: port-forward TCP 80 → 80 and TCP 8443 → 443 to this host
+   (DHCP reservation for `192.168.10.157` — see above). Do not forward WAN
+   443: the router answers it itself with its factory certificate and
+   drops it from the WAN side anyway.
 2. **Runner registration**: GitHub → create-smp repo → Settings → Actions →
    Runners → new self-hosted runner; then on the lab:
 
@@ -159,11 +164,15 @@ which is always present. The result is a 64-char hex string — check with
 
 ## Firewall notes
 
-The lab's firewall drops inbound by default. Docker's published ports bypass
-it via DNAT/FORWARD — which is exactly why stacks bind to `127.0.0.1` and only
-host services are opened explicitly: Caddy 80/443 (`openFirewall`), dnsmasq 53
-(`networking.firewall.allowed*Ports` in `dns.nix`), Samba 139/445 + 137/138
-udp, WS-Discovery 3702/udp, avahi 5353/udp (all `openFirewall`).
+The lab currently runs **without host filtering**: `firewall.service` is
+active but installs no rules (empty nft ruleset), and
+`networking.firewall.enable = false` in `configuration.nix` now pins that
+posture explicitly so a deploy cannot start filtering mid-verification. The
+allowlist declarations stay ready for a deliberate re-enablement: Caddy
+80/443 (`openFirewall`), dnsmasq 53 (`networking.firewall.allowed*Ports` in
+`dns.nix`), Samba 139/445 + 137/138 udp, WS-Discovery 3702/udp, avahi
+5353/udp (all `openFirewall`), ssh 22. Docker's published ports bypass any
+host filtering via DNAT anyway — which is why stacks bind to `127.0.0.1`.
 
 ## Research background
 
