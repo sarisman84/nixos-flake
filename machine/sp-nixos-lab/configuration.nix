@@ -162,6 +162,16 @@
   # samba 139/445, wsdd, avahi) stay ready for a deliberate re-enablement.
   networking.firewall.enable = false;
 
+  # Cloudflare Tunnel token (services.labStacks.cloudflared in
+  # containers/stacks.nix): root-owned and out of the Nix store, following
+  # the homarr encryption-key convention. Created empty at boot; the stack's
+  # wrapper waits for it to be non-empty, so deploying before the token is
+  # pasted idles instead of crash-looping. Content survives switches.
+  systemd.tmpfiles.rules = [
+    "d /var/lib/cloudflared 0700 root root -"
+    "f /var/lib/cloudflared/tunnel-token 0600 root root -"
+  ];
+
   environment.systemPackages =
     with pkgs;
     map lib.lowPrio [

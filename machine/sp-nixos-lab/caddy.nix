@@ -8,15 +8,15 @@
 #
 # One vhost is public instead of lab.internal: the Create SMP pack host
 # (create-smp.spyridon-passas.com), served straight from the filesystem —
-# no container behind it. Real DNS (Squarespace) → router port-forward of
-# TCP 80 → this host 80; the router's WAN-side HTTPS management cannot be
-# disabled (this firmware build has no toggle for it) and its WAN firewall
-# drops inbound 443 — verified from outside: WAN 443 times out while WAN 80
-# connects. The public HTTPS path is therefore router WAN 8443 → this host
-# 443; WAN 80 carries ACME HTTP-01. The vhost below pins
-# `acme_challenges http` for the same reason: a TLS-ALPN-01 attempt would
-# never reach Caddy while the router owns WAN 443. Public URLs carry :8443
-# (create-smp repo docs).
+# no container behind it. The public entry point is a Cloudflare Tunnel
+# (containers/stacks.nix, `services.labStacks.cloudflared`): cloudflared
+# dials out to Cloudflare's edge — no inbound port-forward, and the router's
+# WAN-side HTTPS management (which owns WAN 443, has no disable toggle on
+# this firmware build, and is dropped from the WAN side anyway) stays out of
+# the path. The vhost below is therefore an explicit `http://` site address:
+# plain HTTP, Host-routed, no automatic HTTPS/ACME, because the tunnel's
+# ingress fetches it at 127.0.0.1:80 and Cloudflare's edge holds the public
+# certificate.
 #
 # Adding a service: declare the stack in containers/stacks.nix (publishing on
 # 127.0.0.1:<port>), add a vhost here, and make sure dnsmasq's wildcard covers
@@ -58,20 +58,19 @@ in {
       '';
     };
 
-    # Public pack host for the Create SMP modpack. No `tls` directive →
-    # Caddy's default public ACME (Let's Encrypt). Layout under the root:
-    # index.html (generated), latest/ (symlink to the promoted stable
-    # version), versions/<v>/ (immutable snapshots), promotion-log.txt.
+    # Public pack host for the Create SMP modpack, served behind the
+    # Cloudflare Tunnel (containers/stacks.nix): the explicit `http://`
+    # scheme disables automatic HTTPS — no ACME, no redirect — because the
+    # tunnel's ingress fetches this origin over plain HTTP and Cloudflare's
+    # edge holds the public certificate. Layout under the root: index.html
+    # (generated), latest/ (symlink to the promoted stable version),
+    # versions/<v>/ (immutable snapshots), promotion-log.txt.
     # Publishing/rollback: create-smp repo, docs/pack-host.md.
-    virtualHosts."create-smp.spyridon-passas.com" = {
+    virtualHosts."http://create-smp.spyridon-passas.com" = {
       extraConfig = ''
         root * /srv/pack-host
         encode zstd gzip
         file_server
-        # WAN 443 belongs to the router's WAN-side management (no toggle in
-        # this firmware build); HTTP-01 over the port-80 forward is the only
-        # ACME challenge that can reach this host. See header comment.
-        acme_challenges http
       '';
     };
   };

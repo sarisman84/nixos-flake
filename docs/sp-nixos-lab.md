@@ -39,26 +39,42 @@ Samba share on `/mnt/delta`, and the public Create SMP pack host.
 
 ## Public pack host (Create SMP)
 
-`https://create-smp.spyridon-passas.com:8443` serves the Create SMP modpack
+`https://create-smp.spyridon-passas.com` serves the Create SMP modpack
 snapshots straight from the filesystem — Caddy vhost in `caddy.nix`, root
 `/srv/pack-host` (created via tmpfiles), written by a self-hosted GitHub
 Actions runner (`services.github-runners.create-smp` in `configuration.nix`,
 official nixpkgs module + package, label `create-smp`) from the private
 create-smp repo's publish/rollback workflows. Unlike everything else on this
-host it is **not** on `lab.internal` and uses public Let's Encrypt
-certificates. The `:8443` is a router workaround, not a preference: the
-router's WAN-side HTTPS management cannot be disabled on this firmware build
-and its WAN firewall drops inbound 443, so WAN 443 stays with the router and
-the public HTTPS path is WAN 8443 → this host 443. Caddy therefore pins
-`acme_challenges http` — HTTP-01 over the port-80 forward is the only ACME
-challenge that can reach this host.
+host it is **not** on `lab.internal`, and it has no inbound path at all: the
+public entry point is a **Cloudflare Tunnel** (`services.labStacks.cloudflared`
+in `containers/stacks.nix`). cloudflared dials out to Cloudflare's edge, so
+the lab needs no port-forward and the router's WAN-side HTTPS management —
+which owns WAN 443, has no disable toggle on this firmware build, and is
+dropped from the WAN side anyway — stays out of the path. The DNS zone is on
+Cloudflare; the tunnel's public hostname is a proxied CNAME to
+`<tunnel>.cfargotunnel.com`, so Cloudflare's edge serves the public
+certificate and fetches the origin through the tunnel. The origin is Caddy's
+`http://` vhost (plain HTTP, Host-routed, no ACME — an explicit `http://`
+scheme disables automatic HTTPS); the tunnel ingress points it at
+`http://127.0.0.1:80`, and the container runs with host networking so that
+address is this host's Caddy.
 
 One-time setup before the first public publish:
 
-1. **Router**: port-forward TCP 80 → 80 and TCP 8443 → 443 to this host
-   (DHCP reservation for `192.168.10.157` — see above). Do not forward WAN
-   443: the router answers it itself with its factory certificate and
-   drops it from the WAN side anyway.
+1. **Cloudflare tunnel**: dashboard → Zero Trust → Networks → Tunnels →
+   create a remote-managed tunnel and copy its token. Then on the lab (the
+   token file already exists, 0600 root, via tmpfiles):
+
+   ```bash
+   # paste the token, then Ctrl-D
+   install -m 600 /dev/stdin /var/lib/cloudflared/tunnel-token
+   systemctl restart docker-stack-cloudflared
+   ```
+
+   In the tunnel's *Public hostname* tab add `create-smp.spyridon-passas.com`
+   → type `HTTP`, URL `http://127.0.0.1:80`. The zone's nameservers are
+   already Cloudflare's; that step creates the hostname CNAME. The router's
+   old port-forwards to this host are obsolete and can be deleted.
 2. **Runner registration**: GitHub → create-smp repo → Settings → Actions →
    Runners → new self-hosted runner; then on the lab:
 

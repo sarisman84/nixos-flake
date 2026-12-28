@@ -77,6 +77,45 @@
       };
     };
 
+    # Cloudflare Tunnel — the public entry point for the Create SMP pack
+    # host (docs/sp-nixos-lab.md, section *Public pack host*). cloudflared
+    # dials out to Cloudflare's edge: the lab needs no inbound port-forward,
+    # and the router's WAN-side HTTPS management (owns WAN 443, no disable
+    # toggle on this firmware build, dropped from the WAN side anyway) stays
+    # out of the path. The DNS zone is on Cloudflare; the tunnel's public
+    # hostname create-smp.spyridon-passas.com is a proxied CNAME to
+    # <tunnel>.cfargotunnel.com, so Cloudflare's edge serves the public
+    # certificate and fetches the origin through the tunnel.
+    #
+    # Origin: Caddy's `http://` vhost in ../caddy.nix (plain HTTP,
+    # Host-routed, no ACME) serving /srv/pack-host. network_mode = host so
+    # 127.0.0.1:80 inside the container is the host's Caddy — the
+    # loopback-only-ports convention above doesn't apply, this stack
+    # publishes nothing.
+    #
+    # Remote-managed tunnel: the ingress (public hostname -> origin) lives in
+    # the Cloudflare dashboard, not here. The tunnel token is the secret:
+    # root-owned out-of-band file bind-mounted like homarr's encryption key
+    # (stacks convention: nothing secret in the store); the wrapper waits for
+    # it so a deploy before the token is pasted idles instead of crash-looping.
+    # One-time setup on the lab (the file exists, 0600 root, via tmpfiles):
+    #   install -m 600 /dev/stdin /var/lib/cloudflared/tunnel-token
+    #   systemctl restart docker-stack-cloudflared
+    cloudflared = {
+      compose.services.cloudflared = {
+        image = "cloudflare/cloudflared:2026.12.2";
+        container_name = "cloudflared";
+        restart = "unless-stopped";
+        network_mode = "host";
+        volumes = ["/var/lib/cloudflared/tunnel-token:/run/secrets/cloudflared-token:ro"];
+        command = [
+          "sh"
+          "-c"
+          "until [ -f /run/secrets/cloudflared-token ] && [ -s /run/secrets/cloudflared-token ]; do sleep 5; done; export TUNNEL_TOKEN=\"$(cat /run/secrets/cloudflared-token)\"; exec cloudflared tunnel --no-autoupdate run"
+        ];
+      };
+    };
+
     # Template for the next stack — copy, rename, adjust, and add the
     # matching Caddy vhost in ../caddy.nix:
     #
