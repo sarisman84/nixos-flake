@@ -160,6 +160,12 @@
         "/var/cache/github-runner"
         "/var/lib/github-runner-go"
       ];
+      # Same story for file modes: the module hardens jobs with
+      # UMask=0066 (everything the job creates is owner-only), which would
+      # make published pack files unreadable to Caddy. The publish scripts
+      # set umask 022 themselves as well; this keeps the whole job
+      # consistent, so any future step writing to the pack host is correct.
+      UMask = lib.mkForce "0022";
     };
   };
 
