@@ -149,6 +149,17 @@
     serviceOverrides = {
       Restart = lib.mkForce "on-failure";
       RestartSec = "30s";
+      # The module's ProtectSystem=strict default makes everything except
+      # its State/Runtime/Logs dirs read-only for jobs. Jobs need writable
+      # paths outside those: the publish workflow writes snapshots to
+      # /srv/pack-host, and the persistent Go caches above (GOPATH/GOCACHE,
+      # deliberately outside the wiped work dir) must be writable for the
+      # `go install` of the pinned packwiz.
+      ReadWritePaths = [
+        "/srv/pack-host"
+        "/var/cache/github-runner"
+        "/var/lib/github-runner-go"
+      ];
     };
   };
 
@@ -169,6 +180,10 @@
   systemd.tmpfiles.rules = [
     "d /var/lib/cloudflared 0700 root root -"
     "f /var/lib/cloudflared/tunnel-token 0600 root root -"
+    # Persistent Go caches for the create-smp runner (serviceOverrides
+    # ReadWritePaths above; the runner's work dir is wiped on every start).
+    "d /var/cache/github-runner 0755 root root -"
+    "d /var/lib/github-runner-go 0755 root root -"
   ];
 
   # Gate the cloudflared stack on its out-of-band secret: the unit stays
